@@ -1329,6 +1329,32 @@ async def cross_validate_lap_sim(
         raise HTTPException(500, "Cross-validation simulation failed. See server logs with the request id.")
 
 
+def _refuse_impossible_maneuver_inputs(initial_speed_mps: float, params: dict) -> None:
+    """Refuse a maneuver that cannot be run, naming the field.
+
+    Measured on master cb7fcab, before this guard: ``initial_speed_mps`` of 0 and of -5 both
+    returned 200 "success" with a step-steer transient and a peak front lateral force of 463 N
+    and 468 N - force from a car that is not moving, or is moving backwards. ``parameters.
+    duration_s`` of 0 or -1 came back as a 500 "Maneuver simulation failed", a server fault for
+    a value the caller sent.
+
+    Both are impossibilities rather than modelling choices: a handling maneuver starts from a
+    forward speed and runs for a positive time. What that speed or duration should be is not
+    bounded here.
+    """
+    if not initial_speed_mps > 0.0:
+        raise HTTPException(
+            422,
+            "Invalid maneuver parameters: initial_speed_mps must be greater than 0 m/s (a "
+            f"handling maneuver starts from a forward speed), got {initial_speed_mps!r}")
+    duration = params.get("duration_s") if isinstance(params, dict) else None
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and not duration > 0.0:
+        raise HTTPException(
+            422,
+            "Invalid maneuver parameters: parameters.duration_s must be greater than 0 s, "
+            f"got {duration!r}")
+
+
 @router.post("/lapsim/maneuver")
 @router.post("/lap-sim/maneuver")
 async def run_handling_maneuver(
@@ -1354,6 +1380,7 @@ async def run_handling_maneuver(
     maneuver_type = request_data.get("maneuver_type", "STEP_STEER")
     initial_speed_mps = float(request_data.get("initial_speed_mps", 30.0))
     params = request_data.get("parameters", {})
+    _refuse_impossible_maneuver_inputs(initial_speed_mps, params)
 
     import asyncio
     loop = asyncio.get_running_loop()
@@ -1411,6 +1438,7 @@ async def compare_handling_maneuver_endpoint(
     maneuver_type = request_data.get("maneuver_type", "STEP_STEER")
     initial_speed_mps = float(request_data.get("initial_speed_mps", 30.0))
     params = request_data.get("parameters", {})
+    _refuse_impossible_maneuver_inputs(initial_speed_mps, params)
 
     import asyncio
     loop = asyncio.get_running_loop()

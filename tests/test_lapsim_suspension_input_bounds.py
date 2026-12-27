@@ -141,3 +141,31 @@ def test_a_solver_refusal_of_the_request_is_a_422_not_a_500(maneuver):
     detail = response.json()["detail"]
     assert isinstance(detail, str), detail
     assert "driver_model" in detail or "maneuver" in detail.lower(), detail
+
+
+# ---------------------------------------------------------------------------------------------
+# The maneuver's own time base and starting speed. Same defect one field over: a value that
+# cannot describe the test either runs anyway and reports success, or comes back as a server
+# fault. Measured on master cb7fcab before this file: initial_speed_mps 0 returned 200 with
+# 463.9 N of peak front lateral force, -5 returned 200 with 467.8 N, and parameters.duration_s
+# of 0 or -1 returned 500 "Maneuver simulation failed".
+# ---------------------------------------------------------------------------------------------
+
+_IMPOSSIBLE_MANEUVER = [
+    ({"initial_speed_mps": 0.0}, "initial_speed_mps"),
+    ({"initial_speed_mps": -5.0}, "initial_speed_mps"),
+    ({"parameters": {"duration_s": 0.0}}, "parameters.duration_s"),
+    ({"parameters": {"duration_s": -1.0}}, "parameters.duration_s"),
+]
+
+
+@pytest.mark.parametrize("overrides,field", _IMPOSSIBLE_MANEUVER)
+@pytest.mark.parametrize("path", ["/lapsim/maneuver", "/lapsim/maneuver/compare"])
+def test_a_maneuver_that_cannot_be_run_is_a_422_naming_the_field(path, overrides, field):
+    body = dict(_TRACK, vehicle={}, maneuver_type="STEP_STEER", **overrides)
+    response = client.post(path, json=body)
+    assert response.status_code == 422, (path, overrides, response.status_code, response.text)
+    detail = response.json()["detail"]
+    assert isinstance(detail, str), detail
+    assert field in detail, (field, detail)
+    assert "See server logs" not in detail, detail
