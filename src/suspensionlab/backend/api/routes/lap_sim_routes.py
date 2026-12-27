@@ -235,6 +235,37 @@ class SuspensionInput(BaseModel):
     ride_height_front:  Optional[float] = None   # mm
     ride_height_rear:   Optional[float] = None   # mm
 
+    @model_validator(mode="after")
+    def _refuse_impossible_suspension(self):
+        """Refuse a suspension that cannot exist, naming the field.
+
+        Input bounds, not modelling choices. A spring rate at or below zero is not a spring, and
+        the floor below is the solver's own (``DynamicVehicleParams.__post_init__`` refuses under
+        1,000 N/m): it is repeated here so the refusal can name the request field instead of
+        arriving as a server fault from inside the parameter build. An anti-roll rate below zero
+        is negative roll stiffness - the bar would make the car roll further - so it is refused
+        rather than simulated.
+
+        ``motion_ratio_*`` is deliberately not bounded. ``DynamicVehicleParams`` declares it and
+        nothing in ``dynamic_lap_sim.py`` reads it, so on the 14-DOF path the field is inert; a
+        bound here would imply a consequence the solver does not have.
+        """
+        for field_name, value in (
+            ("suspension.k_spring_front", self.k_spring_front),
+            ("suspension.k_spring_rear", self.k_spring_rear),
+        ):
+            if value is not None and value < 1_000.0:
+                raise ValueError(
+                    f"{field_name} must be at least 1,000 N/m, got {value!r}")
+        for field_name, value in (
+            ("suspension.k_arb_front", self.k_arb_front),
+            ("suspension.k_arb_rear", self.k_arb_rear),
+        ):
+            if value is not None and value < 0.0:
+                raise ValueError(
+                    f"{field_name} must be greater than or equal to 0 N/m, got {value!r}")
+        return self
+
 
 class DifferentialInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
@@ -1286,6 +1317,13 @@ async def cross_validate_lap_sim(
             "dyn": _result_to_dict(res_dyn, _tyre_set_assumption(v_input)),
             "cross_validation": cross_val.to_dict(),
         }
+    except ValueError as e:
+        # The physics layer refuses input it cannot represent by raising ValueError with the
+        # field in the sentence ("Spring stiffness must be at least 1,000 N/m."). That is a
+        # refusal of what was sent, not a fault in here, so it goes back as 422 carrying the
+        # solver's own words. Before this branch the blanket handler below turned it into a 500
+        # telling the caller to read server logs they cannot see.
+        raise HTTPException(422, f"Invalid simulation input: {e}")
     except Exception as e:
         logging.getLogger(__name__).exception("Cross-validation simulation failed")
         raise HTTPException(500, "Cross-validation simulation failed. See server logs with the request id.")
@@ -1312,10 +1350,6 @@ async def run_handling_maneuver(
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
     vehicle = _build_vehicle(v_input)
-    dyn_params = _build_dynamic_vehicle_params(
-        vehicle, v_input, tire_model=request_data.get("tire_model") or request_data.get("tire_model_type")
-    )
-    sim = DynamicLapSimulator(params=dyn_params)
 
     maneuver_type = request_data.get("maneuver_type", "STEP_STEER")
     initial_speed_mps = float(request_data.get("initial_speed_mps", 30.0))
@@ -1325,6 +1359,13 @@ async def run_handling_maneuver(
     loop = asyncio.get_running_loop()
 
     try:
+        # The parameter set is built inside the handler on purpose: it is where the physics layer
+        # refuses values it cannot represent, and a refusal raised before the handler is a 500 by
+        # the time the caller sees it.
+        dyn_params = _build_dynamic_vehicle_params(
+            vehicle, v_input, tire_model=request_data.get("tire_model") or request_data.get("tire_model_type")
+        )
+        sim = DynamicLapSimulator(params=dyn_params)
         res = await loop.run_in_executor(
             None,
             lambda: solve_transient_maneuver(sim, maneuver_type=maneuver_type, initial_speed_mps=initial_speed_mps, **params)
@@ -1334,6 +1375,12 @@ async def run_handling_maneuver(
         if isinstance(payload["model_assumptions"], dict):
             payload["model_assumptions"].update(_tyre_set_assumption(v_input))
         return payload
+    except ValueError as e:
+        # A ValueError out of the physics layer is a refusal of the request - an unknown
+        # maneuver type, an unimplemented driver model, a parameter set that cannot describe a
+        # car - and its sentence already names what was wrong. It must not be collapsed into
+        # "Maneuver simulation failed. See server logs", which is what the caller got before.
+        raise HTTPException(422, f"Invalid simulation input: {e}")
     except Exception as e:
         logging.getLogger(__name__).exception("Maneuver simulation failed")
         raise HTTPException(500, "Maneuver simulation failed. See server logs with the request id.")
@@ -1360,8 +1407,6 @@ async def compare_handling_maneuver_endpoint(
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
     vehicle = _build_vehicle(v_input)
-    dyn_params = _build_dynamic_vehicle_params(vehicle, v_input)
-    sim = DynamicLapSimulator(params=dyn_params)
 
     maneuver_type = request_data.get("maneuver_type", "STEP_STEER")
     initial_speed_mps = float(request_data.get("initial_speed_mps", 30.0))
@@ -1371,6 +1416,8 @@ async def compare_handling_maneuver_endpoint(
     loop = asyncio.get_running_loop()
 
     try:
+        dyn_params = _build_dynamic_vehicle_params(vehicle, v_input)
+        sim = DynamicLapSimulator(params=dyn_params)
         res = await loop.run_in_executor(
             None,
             lambda: compare_quasi_steady_vs_dynamic(sim, maneuver_type=maneuver_type, initial_speed_mps=initial_speed_mps, **params)
@@ -1380,6 +1427,10 @@ async def compare_handling_maneuver_endpoint(
             if isinstance(res["model_assumptions"], dict):
                 res["model_assumptions"].update(_tyre_set_assumption(v_input))
         return res
+    except ValueError as e:
+        # Same rule as the maneuver route: the physics layer's ValueError names the field, so it
+        # is the caller's input being refused rather than this server failing.
+        raise HTTPException(422, f"Invalid simulation input: {e}")
     except Exception as e:
         logging.getLogger(__name__).exception("Maneuver comparison failed")
         raise HTTPException(500, "Maneuver comparison failed. See server logs with the request id.")
