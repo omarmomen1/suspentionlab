@@ -627,9 +627,11 @@ export const WORKSPACE_DAMPER_RATE_REFERENCE = "unresolved" as const;
 /**
  * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
  *
- * Only values are mapped here. The backend does not relabel them: an override
- * keeps the preset quantity's own provenance (apexsim/router.py L307), so the
- * caller has to say where each value came from. `ownerSupplied` says the active
+ * Only values are mapped here. The backend stamps every override USER_INPUT when it
+ * applies them (apexsim/router.py, _apply_overrides), so a value's origin on the server
+ * is already right; the client's job is to label it correctly before it is sent, which
+ * is what the origin argument is for. An earlier version of this comment claimed the
+ * backend kept the preset's provenance, which stopped being true when that was fixed. `ownerSupplied` says the active
  * workspace vehicle is the owner's own car rather than the built-in example, and
  * the caller stamps those keys USER_INPUT; anything else stays ASSUMED_DEFAULT.
  * A value the owner supplied is user input, not a default, and the tier is not a
