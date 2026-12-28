@@ -5,6 +5,7 @@ import { List, Loader2, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
 import CockpitCard from "./CockpitCard";
 import EverythingDrawer from "./EverythingDrawer";
 import NumbersColumn, { NumbersColumnProps } from "./NumbersColumn";
+import ProvenanceStrip from "./ProvenanceStrip";
 import StudioFooter, { StudioFooterProps } from "./StudioFooter";
 import ViewModeToggle from "./ViewModeToggle";
 import { SOLVER_FRAME_NOTE } from "../../lib/frameConvention";
@@ -107,6 +108,7 @@ export default function StudioShell({
             >
               {SOLVER_FRAME_NOTE}
             </p>
+            <ProvenanceStrip pageId={pageId} />
           </div>
 
           {methodLabel ? (

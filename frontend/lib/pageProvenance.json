@@ -1,0 +1,370 @@
+{
+  "_readme": "One entry per studio page: what the numbers on it are checked against, what is assumed, and the measurement that would close the gap. scripts/validation/page_ledger.py enforces that every studio page has an entry and that no entry claims a check it cannot name. Verdicts: measured (a headline number is checked against measured data we hold), mixed (some numbers checked, the rest a model on assumed inputs), assumed (nothing measured behind it), yours (computed from data the user supplied), derived (a downstream calculation over another page's output), record (no physics numbers).",
+  "pages": {
+    "14dof": {
+      "verdict": "mixed",
+      "line": "Gross motion tracks a measured lap; transients, tyre forces and ride height do not.",
+      "basis": [
+        "yaw rate over 5 s windows on the Stanford Thunderhill lap: correlation 0.96, RMSE 0.042 rad/s, 6 windows",
+        "wheel loads at t=0 sum to the measured 11,220 N and front share 0.606 against 0.604 measured (NHTSA Civic 452)",
+        "side-to-side transfer at the end of a 0.73 g step: 2,771 N against 2,875 N from m a_y h / t (-3.6%)"
+      ],
+      "assumed": ["tyre coefficients", "damper rates", "aero map", "steering compliance"],
+      "gap": {
+        "data": "a damper dyno set and a measured aero map for the car being replayed",
+        "where": "the car's own team; a partner FSAE/GT4 team with a shock dyno and a tunnel or CFD map"
+      }
+    },
+    "active": {
+      "verdict": "assumed",
+      "line": "A control study on an assumed damper, not a measurement of any damper.",
+      "basis": ["skyhook law integrated over the 2-DOF quarter car"],
+      "assumed": ["MR damper force-velocity at each current", "wheel rate", "unsprung mass", "tyre vertical stiffness"],
+      "gap": {
+        "data": "a damper dyno curve for the damper at the currents the page sweeps",
+        "where": "the damper supplier, or a university with a shock dyno"
+      }
+    },
+    "aero": {
+      "verdict": "assumed",
+      "line": "The sample surface is made up and the reference area is class-typical, not your car's.",
+      "basis": ["linear Cl/Cd sensitivities integrated over ride height"],
+      "assumed": ["the aero map itself", "reference area (class-typical 1.70 m2)", "the ride-height datum"],
+      "gap": {
+        "data": "Cl and Cd against front and rear ride height for one car, plus its measured frontal area",
+        "where": "a wind tunnel or CFD study from a partner team; a coast-down test gives drag alone"
+      }
+    },
+    "apexsim": {
+      "verdict": "mixed",
+      "line": "Load transfer and corner-load sums match a measured car; every lap time is a model run.",
+      "basis": [
+        "corner loads on a flat circle sum to the measured 11,220 N (median over nodes)",
+        "side-to-side transfer at the peak 1.43 g node: 5,602 N against 5,605 N from m a_y h / t",
+        "the solver's own confidence tier on a fully specified measured car reads MIXED_ASSUMED"
+      ],
+      "assumed": ["tyre coefficients and their load sensitivity", "aero map", "damper rates", "grip level"],
+      "gap": {
+        "data": "one logged lap and one skidpad test for the car the preset claims to model",
+        "where": "a partner team running the same car; no free dataset covers a GT3 or FSAE preset"
+      }
+    },
+    "audit": {
+      "verdict": "record",
+      "line": "Hashes and sign-offs over runs. No physics numbers of its own.",
+      "basis": ["hash chain over stored records"],
+      "assumed": [],
+      "gap": null
+    },
+    "cae": {
+      "verdict": "record",
+      "line": "Compares an external solver trace with the native model. The external trace is not measured data.",
+      "basis": ["difference between two model outputs"],
+      "assumed": ["the external model's own fidelity"],
+      "gap": {
+        "data": "a measured trace (rig or track) rather than another solver's output",
+        "where": "the same partner that supplies vehicle data"
+      }
+    },
+    "compare": {
+      "verdict": "derived",
+      "line": "Two solver runs, one car. Nothing here is measured.",
+      "basis": ["difference between two runs of the same solver"],
+      "assumed": ["everything the underlying solver assumes"],
+      "gap": {
+        "data": "the same two setups run on the car and logged",
+        "where": "the team's own test day"
+      }
+    },
+    "correlation": {
+      "verdict": "yours",
+      "line": "Your telemetry against the model. The measurement is yours; the model is still a model.",
+      "basis": ["correlation of uploaded channels against solver output"],
+      "assumed": ["any channel the log does not carry"],
+      "gap": {
+        "data": "a log with the channel map the model needs (wheel speeds, yaw rate, accelerations, suspension travel)",
+        "where": "the user's own MoTeC/AiM export"
+      }
+    },
+    "digital-twin": {
+      "verdict": "assumed",
+      "line": "An observer on an uncalibrated model until a log is uploaded.",
+      "basis": ["state observer run over the model"],
+      "assumed": ["damper curves", "tyre model", "aero map"],
+      "gap": {
+        "data": "one logged session with the same channel map",
+        "where": "the user's telemetry"
+      }
+    },
+    "durability": {
+      "verdict": "assumed",
+      "line": "ISO 8608 road classes and a defined fatigue index, not a measured road or a measured life.",
+      "basis": ["ISO 8608 spectral classes", "ISO 2631-1 weighting for comfort"],
+      "assumed": ["the road profile", "damper curves", "the fatigue index definition"],
+      "gap": {
+        "data": "a measured road profile and damper dyno curves for the car",
+        "where": "a data logger over the circuit, plus the damper supplier"
+      }
+    },
+    "evaluation": {
+      "verdict": "record",
+      "line": "A guided evaluation path through the solvers. The numbers are theirs.",
+      "basis": ["links to solver pages"],
+      "assumed": [],
+      "gap": null
+    },
+    "experiment": {
+      "verdict": "derived",
+      "line": "One parameter changed, the solver re-run. A hypothesis test on a model.",
+      "basis": ["paired solver runs"],
+      "assumed": ["everything the underlying solver assumes"],
+      "gap": {
+        "data": "the same change made on the car and logged",
+        "where": "the team's own test day"
+      }
+    },
+    "full-car": {
+      "verdict": "mixed",
+      "line": "Load transfer is checked against a measured car; modes and damping rest on assumed rates.",
+      "basis": [
+        "1 g lateral load transfer, front and rear per-wheel gains: 3,916 N against 3,917 N from m a_y h / t on NHTSA Civic 452",
+        "static wheel loads sum to the measured weight",
+        "the four modes equal the eigenvalues of the independently built state-space matrix"
+      ],
+      "assumed": ["damper rates", "wheel rates", "unsprung mass", "tyre vertical stiffness", "the roll-moment split between axles"],
+      "gap": {
+        "data": "corner weights, spring rates and damper dyno curves for one car",
+        "where": "the car owner; the PoliTo SC24 thesis already publishes this class of data for an FSAE car"
+      }
+    },
+    "garage": {
+      "verdict": "record",
+      "line": "Stores cars. Numbers are whatever the user entered.",
+      "basis": ["stored vehicle profiles"],
+      "assumed": [],
+      "gap": null
+    },
+    "half-car": {
+      "verdict": "assumed",
+      "line": "Pitch and heave from your inputs; no measured car behind them.",
+      "basis": ["four modes equal the eigenvalues of the independently built 4-DOF system"],
+      "assumed": ["wheel rates", "damper rates", "unsprung mass", "tyre vertical stiffness"],
+      "gap": {
+        "data": "measured corner weights, spring rates and damper dyno curves for one car",
+        "where": "the car owner, or a partner team's published setup sheet plus dyno"
+      }
+    },
+    "handling": {
+      "verdict": "mixed",
+      "line": "Load transfer is measured-backed; the balance numbers are not, and two of them currently fail their checks.",
+      "basis": [
+        "static wheel loads sum to the measured 11,220 N",
+        "1 g lateral transfer 3,917 N against 3,917 N measured",
+        "steady yaw rate after a 2 deg step: 13.70 deg/s against 13.76 from the steady-state relation"
+      ],
+      "assumed": ["tyre cornering stiffness", "roll stiffness split", "compliance steer"],
+      "gap": {
+        "data": "a measured understeer gradient from a steady-state skidpad, and the car's own cornering stiffness",
+        "where": "NHTSA handling data for a US car, the Stanford Golf dataset for the Golf, or a partner's skidpad log"
+      },
+      "defect": "static front weight fraction reads 0.5895 against 0.604 measured (-2.4%) because HandlingParams splits unsprung mass 50/50 by axle; the linear understeer gradient reads 0.619 deg/g against the 1-4 deg/g road-car band"
+    },
+    "investigate": {
+      "verdict": "derived",
+      "line": "A question routed to the solver that can answer it.",
+      "basis": ["runs a solver"],
+      "assumed": ["the solver's assumptions"],
+      "gap": {
+        "data": "the same measurement the chosen solver needs",
+        "where": "see that page's entry"
+      }
+    },
+    "kinematics": {
+      "verdict": "assumed",
+      "line": "Roll centres, camber and bump steer from hardpoints nobody measured.",
+      "basis": ["rigid-body geometry solved from the hardpoints entered"],
+      "assumed": ["every hardpoint coordinate", "bush compliance", "the motion ratio unless entered"],
+      "gap": {
+        "data": "CAD hardpoints plus a K&C rig sweep for one car",
+        "where": "a university FSAE team with a K&C rig (PoliTo, Oxford Brookes, Bath, Eindhoven); the PoliTo SC24 thesis publishes hardpoints"
+      }
+    },
+    "lap-sim": {
+      "verdict": "mixed",
+      "line": "Statics and load transfer are checked against a measured car; grip, aero and tyre behaviour are not.",
+      "basis": [
+        "static wheel loads, static front share (0.604), 1 g lateral transfer (3,917 N) and 0.5 g longitudinal transfer (1,098 N) all equal the measured quantities",
+        "aero ride-height domain is recorded per run and the fraction outside it is disclosed"
+      ],
+      "assumed": ["grip level 1.38, calibrated so the quasi-steady solver reproduces real GT3 times", "the aero map's linear sensitivities", "tyre load sensitivity"],
+      "gap": {
+        "data": "a measured aero map, a measured tyre for the size in use, and one logged lap on the modelled circuit",
+        "where": "a partner team; no free dataset covers a GT3 18 in tyre"
+      }
+    },
+    "nvh": {
+      "verdict": "assumed",
+      "line": "A 2-DOF transmissibility on assumed body and tyre properties; the bands are convention, not your car.",
+      "basis": ["2-DOF transmissibility with A-weighting"],
+      "assumed": ["body and tyre stiffness", "damping", "the boom/roar band edges"],
+      "gap": {
+        "data": "measured body and wheel accelerances from an impact test",
+        "where": "the car owner with an accelerometer and a hammer"
+      }
+    },
+    "optimize": {
+      "verdict": "derived",
+      "line": "A grid search over solver outputs. It inherits every assumption of the solver.",
+      "basis": ["sweep of the quarter-car model"],
+      "assumed": ["everything the quarter car assumes"],
+      "gap": {
+        "data": "the measurement the underlying solver needs",
+        "where": "see quarter-car"
+      }
+    },
+    "prerace": {
+      "verdict": "yours",
+      "line": "Only the evidence you enter is used. Nothing is inferred about the car.",
+      "basis": ["session entries the user supplies"],
+      "assumed": [],
+      "gap": {
+        "data": "a logged session per stint",
+        "where": "the team's own timing and telemetry"
+      }
+    },
+    "quarter-car": {
+      "verdict": "assumed",
+      "line": "Ride numbers from your inputs on assumed tyre and unsprung properties.",
+      "basis": [
+        "sprung and wheel-hop modes and the damping ratio equal the eigenvalues of the independently built 2-DOF system",
+        "body settles at the new road height after a step (static equilibrium)"
+      ],
+      "assumed": ["tyre vertical stiffness", "unsprung mass", "wheel rate unless entered", "damper rate unless entered"],
+      "gap": {
+        "data": "measured corner weights, spring rates, tyre vertical stiffness and a damper dyno curve",
+        "where": "the car owner; the PoliTo SC24 thesis publishes all four for an FSAE car"
+      }
+    },
+    "report": {
+      "verdict": "record",
+      "line": "Renders a stored run. It repeats that run's provenance; it adds none.",
+      "basis": ["stored run record"],
+      "assumed": [],
+      "gap": null
+    },
+    "runs": {
+      "verdict": "record",
+      "line": "A lap-time budget that must add up, and a hash over the run. PREDICTION until correlated.",
+      "basis": ["arithmetic closure of the budget", "SHA-256 over the canonical record"],
+      "assumed": [],
+      "gap": null
+    },
+    "sensitivity": {
+      "verdict": "derived",
+      "line": "A sweep of the quarter car. Sensitivity to an assumed input is still an assumed number.",
+      "basis": ["parameter grid over the quarter-car model"],
+      "assumed": ["everything the quarter car assumes"],
+      "gap": {
+        "data": "the measurement the underlying solver needs",
+        "where": "see quarter-car"
+      }
+    },
+    "settings": {
+      "verdict": "record",
+      "line": "Account and workspace. No physics numbers.",
+      "basis": [],
+      "assumed": [],
+      "gap": null
+    },
+    "setup-engineering": {
+      "verdict": "derived",
+      "line": "Causal workflow over solver runs. Sealed and repeatable, not measured.",
+      "basis": ["paired runs with one isolated intervention"],
+      "assumed": ["the lap model's assumptions"],
+      "gap": {
+        "data": "the same intervention logged on the car",
+        "where": "the team's own test day"
+      }
+    },
+    "setup-sensitivity": {
+      "verdict": "derived",
+      "line": "ARB, ride height and aero sensitivity from the lap model, so it inherits the lap model's gaps.",
+      "basis": ["finite differences over the lap model"],
+      "assumed": ["grip level", "aero map", "tyre load sensitivity"],
+      "gap": {
+        "data": "a measured aero map and one logged lap on the modelled circuit",
+        "where": "a partner team"
+      }
+    },
+    "stint": {
+      "verdict": "yours",
+      "line": "Every rate is yours and carries its source; the page only does the arithmetic.",
+      "basis": ["fuel burn and wear rates the user supplies"],
+      "assumed": [],
+      "gap": {
+        "data": "measured fuel burn and wear rates per stint",
+        "where": "the team's own logs"
+      }
+    },
+    "telemetry": {
+      "verdict": "yours",
+      "line": "Reads your log. The channels are measured; anything derived from them is derived.",
+      "basis": ["uploaded MoTeC/AiM/VBOX sessions with a channel map and QA rows"],
+      "assumed": ["any channel the log does not carry"],
+      "gap": {
+        "data": "a log with wheel speeds, yaw rate, accelerations and suspension travel",
+        "where": "the user's own logger"
+      }
+    },
+    "timeline": {
+      "verdict": "record",
+      "line": "History of decisions and their hashes. No physics numbers.",
+      "basis": ["stored events"],
+      "assumed": [],
+      "gap": null
+    },
+    "tire-load": {
+      "verdict": "assumed",
+      "line": "Your mu-over-load curve applied to a transfer you enter; no measured tyre behind it.",
+      "basis": ["the curve the user enters, evaluated at inner and outer wheel loads"],
+      "assumed": ["the curve itself", "the load transfer", "load sensitivity shape between the points entered"],
+      "gap": {
+        "data": "a measured mu-against-load curve for the tyre in use",
+        "where": "KIT inner-drum data covers a 205/55 R17 road tyre; FSAE TTC covers 10 in slicks under a restricted licence; otherwise the tyre supplier"
+      }
+    },
+    "vnv": {
+      "verdict": "derived",
+      "line": "Verification against closed-form solutions. The page says it is not validation, and it is not.",
+      "basis": ["analytical benchmark cases"],
+      "assumed": [],
+      "gap": {
+        "data": "a measured vehicle dataset to run the same cases against",
+        "where": "a partner team; the Stanford Golf and KIT sets cover only their own cars and tyres"
+      }
+    },
+    "weekend": {
+      "verdict": "yours",
+      "line": "Built from the sessions and rates you enter; the ranking is arithmetic on your evidence.",
+      "basis": ["user-entered session and change costs"],
+      "assumed": [],
+      "gap": {
+        "data": "a logged session per setup change",
+        "where": "the team's own test day"
+      }
+    },
+    "yaw-dynamics": {
+      "verdict": "mixed",
+      "line": "The transient solver agrees with the steady-state relation; neither is checked against a measured car.",
+      "basis": [
+        "steady yaw rate after a 2 deg road-wheel step: 13.70 deg/s against 13.76 from the steady-state relation",
+        "bicycle-model understeer gradient and yaw natural frequency equal the closed-form values"
+      ],
+      "assumed": ["tyre cornering stiffness", "the compliance steer term (switched off)", "the stiffness split between axles"],
+      "gap": {
+        "data": "a measured understeer gradient and yaw gain against frequency for one car",
+        "where": "the Alfa Giulia on-track dataset (CC BY 4.0) covers this for one car; otherwise a partner's skidpad and frequency-response test"
+      }
+    }
+  }
+}
