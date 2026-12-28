@@ -322,8 +322,18 @@ function HandlingDashboard() {
       // Unsprung mass is stored per corner on a vehicle and the handling model takes it per axle,
       // so a vehicle's figure doubles on the way in. A vehicle that carries none leaves the stated
       // default in place, and the notice above the panels says which of the two is in use.
+      const unsprungFront = workspaceVehicle.unsprung_mass_front_corner_kg;
+      const unsprungRear = workspaceVehicle.unsprung_mass_rear_corner_kg;
       const vehicleUnsprung = workspaceVehicle.unsprung_mass_kg;
-      if (typeof vehicleUnsprung === "number" && vehicleUnsprung > 0) {
+      if (
+        typeof unsprungFront === "number" && unsprungFront > 0 &&
+        typeof unsprungRear === "number" && unsprungRear > 0
+      ) {
+        // The record states its own split, so the model takes it as given: per corner on the
+        // record, per axle in the solver.
+        setUnsprungSource("vehicle");
+        working = { ...working, m_uf: 2 * unsprungFront, m_ur: 2 * unsprungRear };
+      } else if (typeof vehicleUnsprung === "number" && vehicleUnsprung > 0) {
         setUnsprungSource("vehicle-split");
         working = { ...working, m_uf: 2 * vehicleUnsprung, m_ur: 2 * vehicleUnsprung };
       }
@@ -385,7 +395,7 @@ function HandlingDashboard() {
       ? `Unsprung mass assumed: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle (both corners together). No workspace vehicle carries an unsprung mass, so this is the stated default, not a measurement.`
       : unsprungSource === "vehicle-split"
         ? `Unsprung mass from the workspace vehicle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle. The vehicle carries one figure per corner and this page needs one per axle, so that figure is doubled and used at both ends - the front/rear unsprung mass is split equally between the axles, which is an assumption, not something the vehicle records. It moves the static front weight fraction toward 50/50: on a 1200 kg car, shifting 17 kg of the 80 kg unsprung total to the front is worth about 1.5 points of front weight. Front and rear axle weights from scales settle the split and replace this notice with a measured one.`
-        : `Unsprung mass from the workspace vehicle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle. It is saved with the vehicle, so it is a saved figure rather than a measurement.`;
+        : `Unsprung mass from the workspace vehicle, per axle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear. The vehicle records a front and a rear figure, so the split is the record's rather than an assumption. It is saved with the vehicle, so it is a saved figure rather than a measurement.`;
   const shownAssumptions = [unsprungNotice, ...assumptionsWarnings];
 
   // Spend a run on mount only where the page policy allows it. Handling does
