@@ -115,8 +115,8 @@ def test_the_assumed_set_moves_with_the_tyre_coefficients():
 
 def test_an_assumed_stiffness_is_labelled_and_keeps_the_warning():
     _, prov = _bicycle_params_and_provenance(_request(CAR_60_40)["params"], _request(CAR_60_40))
-    assert prov["front"]["source"] == "assumed_tire_set"
-    assert prov["rear"]["source"] == "assumed_tire_set"
+    assert prov.get("front", {}).get("source") == "assumed_tire_set", prov
+    assert prov.get("rear", {}).get("source") == "assumed_tire_set", prov
     assert prov["is_generic"] is True
     assert prov["warning"], "an assumed tyre set must still warn the user"
     assert ASSUMED_TYRE_SET_LABEL in prov["front"]["label"]
@@ -169,13 +169,44 @@ def test_a_50_50_car_is_neutral_in_both_models():
     assert abs(_handling_gradient(car)) < 0.1
 
 
-def test_the_route_uses_the_shared_assumption():
-    """The routes must go through the one assumption, not their own fallbacks."""
+def test_the_route_takes_its_stiffness_from_the_shared_assumption():
+    """The route's numbers must come from the shared set, not from a local copy of it.
+
+    Behaviour, not source text: the route's own builder is called and its output is compared with
+    the shared function on the same request. A rear-heavy car is the case that tells the two apart,
+    because the old local fallbacks were constants (120,000 and 140,000 N/rad) that ignore axle
+    load, so on a car away from nominal they cannot agree with the shared set by accident.
+    """
+    from suspensionlab.backend.api.routes.vehicle_intelligence_routes import (
+        _bicycle_params_and_provenance as route_bicycle_params,
+    )
+
+    raw = {"mass": 1500.0, "wheelbase": 2.70, "cog_dist_front": 1.08}
+    p, prov = route_bicycle_params(raw, {"params": raw})
+    expected = assumed_axle_stiffness(1500.0, 1.08, 2.70)
+
+    assert p.C_alpha_front == pytest.approx(expected.front_n_per_rad, rel=1e-12)
+    assert p.C_alpha_rear == pytest.approx(expected.rear_n_per_rad, rel=1e-12)
+    assert abs(p.C_alpha_front - 120_000.0) > 1.0
+    assert abs(p.C_alpha_rear - 140_000.0) > 1.0
+    assert prov.get("front", {}).get("source") == "assumed_tire_set", prov
+    assert prov.get("rear", {}).get("source") == "assumed_tire_set", prov
+
+
+def test_lint_the_route_carries_no_local_tyre_fallbacks():
+    """A lint, not a behaviour guard, and it is named to say so.
+
+    It reads the route's source for the literal fallbacks the shared assumption replaced. It cannot
+    prove the route uses the shared set - only the behavioural test above can - and it would pass on
+    an equivalent fallback written differently. It stays because it is cheap and catches the exact
+    regression that motivated the change, and it is deliberately not counted as evidence that the
+    route's physics is right.
+    """
     import pathlib
 
     src = pathlib.Path(
         "src/suspensionlab/backend/api/routes/vehicle_intelligence_routes.py"
     ).read_text()
-    assert "bicycle_params_from_request" in src
-    assert 'raw.get("C_f", raw.get("C_alpha_front", 120_000.0))' not in src
-    assert 'raw.get("C_r", raw.get("C_alpha_rear", 140_000.0))' not in src
+    assert "120_000.0" not in src.split("def _bicycle_params_and_provenance")[0]
+    assert 'raw.get("C_f"' not in src
+    assert 'raw.get("C_r"' not in src
