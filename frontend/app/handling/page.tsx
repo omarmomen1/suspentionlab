@@ -207,7 +207,12 @@ function HandlingDashboard() {
   const [editedFields, setEditedFields] = useState<string[]>([]);
   // Where the unsprung mass on screen came from. Nothing else on the page can reveal it, and the
   // number decides the sprung mass the solver runs on.
-  const [unsprungSource, setUnsprungSource] = useState<"assumed" | "vehicle">("assumed");
+  // Three states, because two of them used to read the same: a mass we assumed, and a mass a
+  // vehicle supplied as one per-corner figure that the page then applied to both axles. The
+  // second is an equal front/rear split, which is an assumption the page has to state.
+  const [unsprungSource, setUnsprungSource] = useState<"assumed" | "vehicle" | "vehicle-split">(
+    "assumed"
+  );
   const [showValidityModal, setShowValidityModal] = useState(false);
   const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
 
@@ -319,7 +324,7 @@ function HandlingDashboard() {
       // default in place, and the notice above the panels says which of the two is in use.
       const vehicleUnsprung = workspaceVehicle.unsprung_mass_kg;
       if (typeof vehicleUnsprung === "number" && vehicleUnsprung > 0) {
-        setUnsprungSource("vehicle");
+        setUnsprungSource("vehicle-split");
         working = { ...working, m_uf: 2 * vehicleUnsprung, m_ur: 2 * vehicleUnsprung };
       }
       if (firstSeed) {
@@ -378,7 +383,9 @@ function HandlingDashboard() {
   const unsprungNotice =
     unsprungSource === "assumed"
       ? `Unsprung mass assumed: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle (both corners together). No workspace vehicle carries an unsprung mass, so this is the stated default, not a measurement.`
-      : `Unsprung mass from the workspace vehicle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle (its per-corner figure doubled). It is saved with the vehicle, so it is a saved figure rather than a measurement.`;
+      : unsprungSource === "vehicle-split"
+        ? `Unsprung mass from the workspace vehicle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle. The vehicle carries one figure per corner and this page needs one per axle, so that figure is doubled and used at both ends - the front/rear unsprung mass is split equally between the axles, which is an assumption, not something the vehicle records. It moves the static front weight fraction toward 50/50: on a 1200 kg car, shifting 17 kg of the 80 kg unsprung total to the front is worth about 1.5 points of front weight. Front and rear axle weights from scales settle the split and replace this notice with a measured one.`
+        : `Unsprung mass from the workspace vehicle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle. It is saved with the vehicle, so it is a saved figure rather than a measurement.`;
   const shownAssumptions = [unsprungNotice, ...assumptionsWarnings];
 
   // Spend a run on mount only where the page policy allows it. Handling does
