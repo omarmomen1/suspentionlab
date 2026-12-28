@@ -60,6 +60,7 @@ problem is never lost by being out of scope for a release.
 | B-9 | 2026-12-09 | Two screens quote "ARB rate" in different units: /handling means a roll stiffness (Nm/rad), /setup-sensitivity means a rate at the wheel (kN/m) | a schema decision, then one canonical field per quantity | ⬜ OPEN - logged under Decision 6; the axis labels land now on both screens, the unification waits for after the release |
 | B-10 | 2026-12-09 | The handling model caps total brake torque at 3,000 Nm (`handling_model.py:192`), so a 3 s full-brake test from 30 m/s can only reach about 7.3 m/s² and leaves 8.07 m/s | raise the cap, then re-certify every golden that depends on the braking path | ⬜ OPEN - logged under Decision 13; the cap is labelled a model cap in the report until then |
 | B-11 | 2026-12-09 | A waking API is not distinguished from a cold start: the studio shows one sentence for both | frontend copy (landed in #517) plus one probe decision | 🟨 FIX LANDED, NOT VERIFIED - the copy merged at `bc1a8e13` and is deployed; the cold-start state itself has not been observed on production, so the waking sentence is unproven there |
+| B-12 | 2026-12-12 | One share leaves two `shared_reports` rows behind: two tokens 0.3 s apart for the same run | not sized - one reproduction first | ⬜ OPEN - two tokens, identical provenance and artifact hash, both resolving; cause not investigated |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
 itself with `resolve_build_id()` (`src/suspensionlab/backend/services/build_id.py:10`), which
@@ -265,6 +266,24 @@ request that wakes a sleeping instance, or read the wake header and the 503 body
 already receives and say "starting up" from those. The second costs nothing, but a browser can
 only read that header if the API exposes it through CORS (`Access-Control-Expose-Headers`),
 which is worth checking before any copy depends on it. Dated 2026-12-09.
+
+**B-12 - one share can leave two rows behind.** On 2026-12-12 at 17:41:37Z the
+`shared_reports` table gained two rows for one simulation run
+(`8580f176-7e83-40a5-b2ec-33696df8e904`): tokens `461b4642-2bc7-40d9-b4f3-ec66bb5f8300` and
+`6e3b8438-bbe2-405b-8447-cd487419f4b6`, created at 17:41:37.452871Z and 17:41:37.752551Z. Both
+carry the same provenance (`server_executed_missing_references`) and the same artifact hash, and
+both tokens resolve, so nothing is lost and no customer is blocked. What is not known is what
+produced them: a double submit from the studio's share control, two clicks, or a client retry
+after a slow response. Nothing beyond those two rows was examined.
+
+One pointer for whoever reproduces it, from reading the two handlers while fixing the share
+sentence (#691) rather than from this incident: `POST /reports/{id}/share` returns the stored
+token (`report_routes.py`, `rep.token`), so two calls there cannot mint two tokens, while
+`POST /reports/share` mints a fresh `uuid4()` per call (`share_routes.py:313`). Two tokens for one
+run is consistent with two calls to the second route, and the run's row was written by the report
+service rather than by that route, so the reproduction should start by watching which route the
+studio's share control actually calls and whether it is called twice. Sized after that, not
+before. Dated 2026-12-12.
 
 ## 2. Explicitly NOT building yet
 

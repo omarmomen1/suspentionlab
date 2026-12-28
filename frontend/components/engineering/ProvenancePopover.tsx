@@ -11,19 +11,35 @@ export interface ProvenanceChainStep {
 }
 
 export interface ProvenanceData {
-  result: string | number;
+  result: string | number | null;
   resultUnit?: string;
-  source: string;
+  source: string | null;
   inputs?: Record<string, string | number>;
-  method: string;
-  modelVersion: string;
-  solver: string;
-  backend: string;
-  validation: string;
+  method: string | null;
+  modelVersion: string | null;
+  solver: string | null;
+  backend: string | null;
+  validation: string | null;
   confidence?: number | string | null;
   limitations?: string[];
   chain?: ProvenanceChainStep[];
   canonicalHash?: string;
+}
+
+/**
+ * A provenance field is either what the payload said or the words "not reported".
+ *
+ * Every line in this popover reads as an audit trail, so a typed-in solver, backend or confidence
+ * is a claim nobody can check. Six tiles on the command center used to fill these slots with
+ * string literals - "DAQ-v4.1", "Fortran SLSQP Core", four invented confidences - and each one
+ * read as if it had been read from the run. A slot the payload does not fill now says so.
+ */
+function shown(value: string | number | null | undefined) {
+  return value === null || value === undefined || value === "" ? (
+    <span className="font-normal text-gray-500">not reported</span>
+  ) : (
+    value
+  );
 }
 
 interface ProvenancePopoverProps {
@@ -41,7 +57,7 @@ export default function ProvenancePopover({
 }: ProvenancePopoverProps) {
   if (!isOpen) return null;
 
-  const hasEvidence = Boolean(data && data.source && data.method);
+  const hasEvidence = Boolean(data);
 
   return (
     <div
@@ -104,7 +120,7 @@ export default function ProvenancePopover({
                           Step {idx + 1}
                         </span>
                       </div>
-                      {idx < (data.chain?.length ?? 0) - 1 && (
+                      {idx < data!.chain!.length - 1 && (
                         <div className="flex justify-center py-0.5 text-zinc-300">
                           <ArrowDown size={14} />
                         </div>
@@ -121,7 +137,8 @@ export default function ProvenancePopover({
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
                 <div className="text-zinc-400 text-xs uppercase font-bold">RESULT</div>
                 <div className="text-lg font-extrabold text-signal mt-0.5">
-                  {data!.result} {data!.resultUnit && <span className="text-xs text-gray-400 font-normal">{data!.resultUnit}</span>}
+                  {shown(data!.result)}{" "}
+                  {data!.resultUnit && <span className="text-xs text-gray-400 font-normal">{data!.resultUnit}</span>}
                 </div>
               </div>
 
@@ -130,21 +147,21 @@ export default function ProvenancePopover({
                 <div className="text-zinc-400 text-xs uppercase font-bold flex items-center gap-1">
                   <Database size={12} /> SOURCE
                 </div>
-                <div className="text-white font-semibold mt-0.5 truncate" title={data!.source}>
-                  {data!.source}
+                <div className="text-white font-semibold mt-0.5 truncate" title={typeof data!.source === "string" ? data!.source : undefined}>
+                  {shown(data!.source)}
                 </div>
               </div>
 
               {/* Method */}
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
                 <div className="text-zinc-400 text-xs uppercase font-bold">METHOD / FORMULATION</div>
-                <div className="text-white font-semibold mt-0.5">{data!.method}</div>
+                <div className="text-white font-semibold mt-0.5">{shown(data!.method)}</div>
               </div>
 
               {/* Model Version */}
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
                 <div className="text-zinc-400 text-xs uppercase font-bold">MODEL VERSION</div>
-                <div className="text-signal font-semibold mt-0.5">{data!.modelVersion}</div>
+                <div className="text-signal font-semibold mt-0.5">{shown(data!.modelVersion)}</div>
               </div>
 
               {/* Solver & Backend */}
@@ -152,8 +169,8 @@ export default function ProvenancePopover({
                 <div className="text-zinc-400 text-xs uppercase font-bold flex items-center gap-1">
                   <Cpu size={12} /> SOLVER & BACKEND
                 </div>
-                <div className="text-white font-semibold mt-0.5">{data!.solver}</div>
-                <div className="text-xs text-zinc-400">{data!.backend}</div>
+                <div className="text-white font-semibold mt-0.5">{shown(data!.solver)}</div>
+                <div className="text-xs text-zinc-400">{shown(data!.backend)}</div>
               </div>
 
               {/* Validation & Confidence */}
@@ -161,7 +178,7 @@ export default function ProvenancePopover({
                 <div className="text-zinc-400 text-xs uppercase font-bold flex items-center gap-1">
                   <ShieldCheck size={12} /> VALIDATION & CONFIDENCE
                 </div>
-                <div className="text-white font-semibold mt-0.5">{data!.validation}</div>
+                <div className="text-white font-semibold mt-0.5">{shown(data!.validation)}</div>
                 {data!.confidence !== undefined && data!.confidence !== null && (
                   <div className="text-xs text-signal">Confidence: {data!.confidence}</div>
                 )}

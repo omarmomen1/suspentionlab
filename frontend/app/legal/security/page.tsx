@@ -69,7 +69,7 @@ export default function SecurityPage() {
           <h2 className="text-lg font-semibold text-white mb-3">Reporting a vulnerability</h2>
           <p className="text-sm leading-relaxed">
             Send a description and reproduction steps to{" "}
-            <a className="text-signal hover:underline" href="mailto:security@suspensionlab.pro">security@suspensionlab.pro</a>.
+            <a className="text-signal hover:underline" href="mailto:omarmomen685@gmail.com">omarmomen685@gmail.com</a>.
             We acknowledge within two business days and will not pursue action against researchers who test within their own
             account and stop at the point of access.
           </p>

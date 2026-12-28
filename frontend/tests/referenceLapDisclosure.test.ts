@@ -35,6 +35,10 @@ describe("reference-lap disclosure", () => {
     // The mechanism, so the numbers cannot be read as an unbiased model.
     expect(text).toMatch(/no thermal, wear, fuel-burn or driver modelling/i);
     expect(text).toMatch(/optimistic wherever grip is the limit/i);
+    // The cause, not a cause: the gap comes from the grip value the model runs, and the sub-models'
+    // effect is stated as unquantified rather than as the explanation.
+    expect(text).toMatch(/the cause is the grip value it runs/i);
+    expect(text).toMatch(/unquantified/i);
   });
 
   it("is marked for the lap-sim card it belongs to", () => {

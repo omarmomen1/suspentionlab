@@ -272,6 +272,21 @@ export default function Navbar() {
           >
             Docs
           </Link>
+          {/* The paid deliverable sits beside Pricing, in the same quiet weight as Docs: it is the
+              other thing on the site that costs money, and a visitor looking for it looks where the
+              price is. Hidden below xl for the same reason Docs is - the right-hand cluster cannot
+              hold another word at tablet widths, and the mobile menu carries it. */}
+          <Link
+            href="/setup-reports"
+            aria-current={pathname === "/setup-reports" ? "page" : undefined}
+            className={`hidden xl:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
+              pathname === "/setup-reports"
+                ? "text-white bg-white/[0.08]"
+                : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+            }`}
+          >
+            Setup reports
+          </Link>
           {user?.plan !== "ENTERPRISE" && (
             <Link
               href={STUDIO_PRICING_CTA.href}

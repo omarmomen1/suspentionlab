@@ -321,7 +321,8 @@ async def simulate_sweep(
                 job_type="SWEEP_QUARTER",
                 payload=payload.model_dump(),
                 db=db,
-                team_id=getattr(user, "team_id", None)
+                team_id=getattr(user, "team_id", None),
+                user=user,
             ),
         )
         return JobResponse(

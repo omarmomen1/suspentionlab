@@ -35,6 +35,20 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
   );
 }
 
+/**
+ * True while the field shows a number the page has not taken yet.
+ *
+ * Exported so the rule is testable without a browser: the draft is compared against the
+ * committed value exactly as the field renders it, because "250" and 250 are the same draft.
+ */
+export function parameterFieldIsPending(localVal: string, committed: number): boolean {
+  const typed = localVal.trim();
+  if (typed === "") return false;
+  const parsed = Number(typed);
+  if (!Number.isFinite(parsed)) return false;
+  return parsed !== committed;
+}
+
 export function ParameterInput({
   label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false,
   provenance, provenanceReason, onPreview
@@ -65,6 +79,12 @@ export function ParameterInput({
 }) {
   const [localVal, setLocalVal] = useState(formatInputNumber(val));
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  // A draft is on screen but not in the car. The field commits on blur or Enter, so between
+  // the first keystroke and that commit the cockpit, the validation badge and Run all still
+  // read the committed number: the reader is shown a value the run will not use. The field
+  // says so while it is true, rather than leaving the reader to discover it in the request.
+  const pending = parameterFieldIsPending(localVal, val);
+  const pendingNoteId = `${id}-pending`;
 
   useEffect(() => {
     setLocalVal(formatInputNumber(val));
@@ -118,6 +138,11 @@ export function ParameterInput({
         )}
       </label>
       <div className="relative shrink-0">
+        {/* Read out with the field while a draft is on screen, so the state is not carried by
+            the amber alone. */}
+        <span id={pendingNoteId} className="sr-only">
+          Not applied yet. Press Enter or leave the field to apply it.
+        </span>
         <input
           id={id}
           type="number"
@@ -125,7 +150,11 @@ export function ParameterInput({
           value={localVal}
           min={min}
           aria-invalid={hasError ? "true" : undefined}
-          title={`${label}: ${val} ${unit} (↑/↓: ${step}, Shift+↑/↓: ${step * 10}, Ctrl+↑/↓: ${step * 100})`}
+          aria-describedby={pending ? pendingNoteId : undefined}
+          data-pending={pending ? "true" : undefined}
+          title={`${label}: ${val} ${unit} (↑/↓: ${step}, Shift+↑/↓: ${step * 10}, Ctrl+↑/↓: ${step * 100})${
+            pending ? " - not applied yet: press Enter or leave the field" : ""
+          }`}
           onChange={(e) => {
             setLocalVal(e.target.value);
             onPreview?.(parseFloat(e.target.value));
@@ -133,10 +162,22 @@ export function ParameterInput({
           onBlur={() => flush()}
           onKeyDown={handleKeyDown}
           className={`bg-[#0d0d0d] border text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none transition-all ${
-            hasError ? "border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/50 text-red-100" : "border-[#252525] focus:border-signal/60 focus:ring-1 focus:ring-signal/50"
+            hasError
+              ? "border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/50 text-red-100"
+              : pending
+                ? "border-amber-400/70 focus:border-amber-400 focus:ring-1 focus:ring-amber-400/50"
+                : "border-[#252525] focus:border-signal/60 focus:ring-1 focus:ring-signal/50"
           }`}
         />
-        <span aria-hidden="true" className={`absolute right-2 top-1/2 -translate-y-1/2 text-xs pointer-events-none ${hasError ? "text-red-400" : "text-zinc-400"}`}>
+        {pending && (
+          <span
+            aria-hidden="true"
+            data-testid={`pending-${id}`}
+            title="Not applied yet: press Enter or leave the field"
+            className="absolute left-1.5 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-amber-400 pointer-events-none"
+          />
+        )}
+        <span aria-hidden="true" className={`absolute right-2 top-1/2 -translate-y-1/2 text-xs pointer-events-none ${hasError ? "text-red-400" : pending ? "text-amber-300" : "text-zinc-400"}`}>
           {unit}
         </span>
       </div>

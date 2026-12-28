@@ -165,6 +165,30 @@ describe("Sample Telemetry Renames, Badge & Legacy Route Cleanup", () => {
     expect(realChartHtml).not.toContain("Sample Demo Telemetry");
   });
 
+  it("names the measured series only when a measured series arrived", () => {
+    // A caller can supply simulated traces with no measured ones. The legend used to print
+    // "MEASURED" beside a series that was not on the chart.
+    const simulatedOnly = renderToStaticMarkup(
+      React.createElement(TelemetryChart, {
+        title: "Simulated Only",
+        timestamps: [0, 0.1, 0.2],
+        simulated: [10, 11.8, 11.2],
+      })
+    );
+    expect(simulatedOnly).toContain("SIMULATED (RK45)");
+    expect(simulatedOnly).not.toContain("MEASURED");
+
+    const both = renderToStaticMarkup(
+      React.createElement(TelemetryChart, {
+        title: "Both Series",
+        timestamps: [0, 0.1, 0.2],
+        measured: [10, 12, 11],
+        simulated: [10, 11.8, 11.2],
+      })
+    );
+    expect(both).toContain("MEASURED");
+  });
+
   it("removes legacy alternative-to-msc-adams page, redirects it, and provides /engineering-memory", async () => {
     expect(
       fs.existsSync(path.join(FRONTEND_ROOT, "app", "alternative-to-msc-adams", "page.tsx"))

@@ -1312,6 +1312,15 @@ class DecimateRequest(BaseModel):
         description="Array of channel values",
     )
     channel_name: str = Field("damper_velocity_fl", description="Channel name for event detection")
+    channel_unit: Optional[str] = Field(
+        None,
+        max_length=32,
+        description=(
+            "Unit of `values`, e.g. 'mm/s' or 'm/s'. Event detection converts to m/s before "
+            "comparing against a threshold; a channel with no unit is read as m/s and refused "
+            "with a UNIT_SUSPECT notice if that reading is not physically possible."
+        ),
+    )
     target_points: int = Field(2000, ge=10, le=50000, description="Target decimated point budget")
     detect_events: bool = Field(True, description="Whether to detect engineering spikes/events")
 
@@ -1332,6 +1341,7 @@ async def decimate_telemetry_endpoint(
         channel_name=req.channel_name,
         target_points=req.target_points,
         detect_events=req.detect_events,
+        channel_unit=req.channel_unit,
     )
     return decimated.to_dict()
 

@@ -9,6 +9,11 @@ import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShel
 import PanelChips from "../../components/studio/PanelChips";
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import {
+  allowanceText,
+  displayedAllowance,
+  type AllowanceSummary,
+} from "../../lib/evaluationAllowance";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { EVALUATION_INVENTORY, EVALUATION_NUMBERS, EVALUATION_PANELS } from "../../components/studio/inventories";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -119,6 +124,8 @@ interface WorkspaceData {
     simulation_run_limit: number;
     simulation_run_count: number;
     simulations_remaining: number;
+    /** Both caps and which one refuses first. Absent on an API that predates it. */
+    allowance?: AllowanceSummary | null;
     telemetry_storage_limit_bytes: number;
     telemetry_storage_used_bytes: number;
     vehicle_project_limit: number;
@@ -328,7 +335,7 @@ export default function EvaluationPage() {
               "Export existing engineering summaries and datasets",
             ],
             how_to_request_continuation:
-              "Contact enterprise@suspensionlab.pro or visit https://suspensionlab.pro/pricing to extend your evaluation or activate PRO Enterprise.",
+              "Contact omarmomen685@gmail.com or visit https://suspensionlab.pro/pricing to extend your evaluation or activate PRO Enterprise.",
           });
         }
       } else if (res.status === 403) {
@@ -606,8 +613,13 @@ export default function EvaluationPage() {
         ? "One vehicle on your evaluation, and it can be yours: add your own car, or open a seeded setup and start from its numbers."
         : "Your evaluation includes one vehicle, and a seeded setup is using it. Enter your own numbers in that setup.";
   const isExpired = trial?.is_expired || false;
-  const simsUsed = trial?.simulation_run_count ?? 0;
-  const simsLimit = trial?.simulation_run_limit ?? 50;
+  // The number the page states has to be the one the gate will enforce: a trial account carries
+  // the evaluation budget and the plan's monthly meter, and they drift. `displayedAllowance` reads
+  // the server's answer (the smaller of the two, named); `simsUsed`/`simsLimit` are that cap's
+  // numbers, so every "spent" check below disables Run exactly when the solver would refuse.
+  const allowance = displayedAllowance(trial);
+  const simsLimit = allowance.limit;
+  const simsUsed = Math.max(0, allowance.limit - allowance.remaining);
   const daysLeft = trial?.days_remaining ?? 0;
 
   const setups = workspace?.setups || [];
@@ -664,8 +676,8 @@ export default function EvaluationPage() {
         return {
           id,
           label: "Simulations Left",
-          value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`,
-          tone: simsUsed >= simsLimit ? "bad" : "ok",
+          value: allowanceText(allowance),
+          tone: allowance.remaining <= 0 ? "bad" : "ok",
         };
       case "evaluation.number.checklist":
         return {
@@ -700,13 +712,19 @@ export default function EvaluationPage() {
 
   const numOrNull = (v: number | null | undefined, digits = 1): string | null =>
     v == null || !Number.isFinite(v) ? null : v.toFixed(digits);
-  const row = (label: string, value: string | null | undefined, unit?: string) =>
-    value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
+  const row = (label: string, value: string | null | undefined, unit?: string, note?: string) =>
+    value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}), ...(note ? { note } : {}) };
   const simKpiRows = simResult
     ? Object.entries(simResult)
         .slice(0, 6)
         .map(([k, v]) => row(k.replace(/_/g, " "), typeof v === "number" ? v.toFixed(3) : String(v)))
     : [];
+  // The four investigation numbers below are payload fields (investigation.evidence.*), not literals,
+  // but they are seeded trial values and nothing in this panel said so. The note on each row names
+  // the session they come from, and the settle row says where its target came from: "vs target"
+  // implies a benchmark, and this target is the one recorded on the trial's own question.
+  const trialSession = workspace?.telemetry_session?.name;
+  const trialNote = trialSession ? `synthetic trial session ${trialSession}` : "synthetic trial session";
   const evaluationNumbersRows = [
     row(
       "Trial status",
@@ -716,7 +734,7 @@ export default function EvaluationPage() {
           ? "Trial expired"
           : `${workspace?.trial?.day_label || `Day ${Math.min(7, Math.max(1, 8 - Math.ceil(daysLeft)))} of 7`}${daysLeft > 0 ? ` (${daysLeft} days left)` : ""}`,
     ),
-    row("Simulations remaining", `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`),
+    row("Simulations remaining", allowanceText(allowance)),
     row("Checklist", `${checklistDone} / 6 completed`),
     row("Current stage", stageFull),
     row("Vehicle", workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"),
@@ -724,18 +742,20 @@ export default function EvaluationPage() {
     row("Question severity", workspace?.engineering_question?.severity ?? null),
     row("Question status", workspace?.engineering_question?.status ?? null),
     row("Telemetry session", workspace?.telemetry_session?.name ?? null),
-    row("Tire load spike", investigation ? numOrNull(investigation.evidence.peak_tire_load_variation_n, 0) : null, "N"),
-    row("Peak damper velocity", investigation ? numOrNull(investigation.evidence.max_damper_velocity_mms, 0) : null, "mm/s"),
-    row("Lat accel ramp rate", investigation ? numOrNull(investigation.evidence.lateral_accel_rate_gs, 2) : null, "G/s"),
+    row("Tire load spike", investigation ? numOrNull(investigation.evidence.peak_tire_load_variation_n, 0) : null, "N", investigation ? trialNote : undefined),
+    row("Peak damper velocity", investigation ? numOrNull(investigation.evidence.max_damper_velocity_mms, 0) : null, "mm/s", investigation ? trialNote : undefined),
+    row("Lat accel ramp rate", investigation ? numOrNull(investigation.evidence.lateral_accel_rate_gs, 2) : null, "G/s", investigation ? trialNote : undefined),
     row(
       "Settle delay vs target",
       investigation
         ? `${investigation.evidence.transient_settle_delay_s}s / ${investigation.evidence.target_settle_s}s`
         : null,
+      undefined,
+      investigation ? "target recorded on the trial question, not a published benchmark" : undefined,
     ),
     ...simKpiRows,
     row("Feedback", feedbackSuccess ? "Submitted" : "Not submitted"),
-  ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
+  ].filter((r): r is { label: string; value: string; unit?: string; note?: string } => r !== null);
 
   if (isExpired) {
     return (
@@ -752,7 +772,7 @@ export default function EvaluationPage() {
             </p>
             <div className="pt-3">
               <a
-                href="mailto:enterprise@suspensionlab.pro?subject=Trial%20Extension%20Request"
+                href="mailto:omarmomen685@gmail.com?subject=Trial%20Extension%20Request"
                 className="inline-flex items-center gap-2 px-6 py-3 bg-signal text-carbon font-extrabold text-xs sm:text-sm rounded-xl hover:brightness-110 shadow-lg shadow-signal/20 cursor-pointer"
               >
                 REQUEST EXTENDED EVALUATION
@@ -808,10 +828,10 @@ export default function EvaluationPage() {
                 </div>
                 <p className="text-gray-300 leading-relaxed">
                   {limitError?.how_to_request_continuation ||
-                    "Contact enterprise@suspensionlab.pro to extend your evaluation."}
+                    "Contact omarmomen685@gmail.com to extend your evaluation."}
                 </p>
                 <div className="mt-2 text-signal font-mono text-xs font-bold">
-                  enterprise@suspensionlab.pro
+                  omarmomen685@gmail.com
                 </div>
               </div>
             </div>
@@ -901,7 +921,7 @@ export default function EvaluationPage() {
             runId={workspace?.experiment_history?.[0]?.simulation_run_id ?? null}
             heroes={[
               { label: "Days Left", value: !trial ? null : daysLeft },
-              { label: "Simulations Left", value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}` },
+              { label: "Simulations Left", value: allowanceText(allowance) },
               { label: "Checklist", value: `${checklistDone} / 6` },
             ]}
           />
@@ -920,7 +940,8 @@ export default function EvaluationPage() {
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Simulations</dt>
                 <dd className="font-mono text-gray-100">
-                  {Math.max(0, simsLimit - simsUsed)} / {simsLimit} remaining
+                  {allowance.remaining} / {allowance.limit} remaining
+                  {allowance.cap === "monthly" ? " · monthly limit" : ""}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -1027,7 +1048,7 @@ export default function EvaluationPage() {
               </div>
             </div>
             <a
-              href="mailto:enterprise@suspensionlab.pro?subject=Trial%20Extension%20Request"
+              href="mailto:omarmomen685@gmail.com?subject=Trial%20Extension%20Request"
               className="shrink-0 cursor-pointer self-start rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon hover:bg-[#d6f56e] sm:self-auto"
             >
               REQUEST EXTENDED EVALUATION
@@ -1105,7 +1126,7 @@ export default function EvaluationPage() {
                     </div>
                     <div className="mt-3 flex gap-2">
                       <a
-                        href="mailto:enterprise@suspensionlab.pro?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
+                        href="mailto:omarmomen685@gmail.com?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
                         className="flex items-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]"
                       >
                         <Mail size={12} /> Contact Engineering Team
@@ -1236,7 +1257,7 @@ export default function EvaluationPage() {
               <span className="rounded border border-signal/30 bg-signal/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-signal">
                 FULL APPLICATION ACCESS
               </span>
-              <span className="text-xs font-bold text-white">Full Application Studios, identical to Enterprise License</span>
+              <span className="text-xs font-bold text-white">Full Application Studios</span>
             </div>
             <span className="font-mono text-xs text-zinc-400">Formula Student EV Pre-loaded | 50 Runs Quota</span>
           </div>
@@ -1379,6 +1400,10 @@ export default function EvaluationPage() {
                     </div>
                   </div>
                 </div>
+                <p className="text-xs leading-snug text-gray-500">
+                  {investigation.evidence.telemetry_source}. The {investigation.evidence.target_settle_s}s target is the
+                  one recorded on this trial&apos;s engineering question, not a published benchmark.
+                </p>
               </div>
 
               {/* Pillar 3: WHY? */}

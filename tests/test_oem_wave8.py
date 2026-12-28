@@ -18,20 +18,39 @@ def test_artifact_discovery_finds_the_phase_manifests():
     assert any(n.startswith("data/external/") for n in names)
 
 
-def test_classifier_never_hides_a_behavioural_failure():
-    from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, FROZEN_JSON, classify
+def test_classifier_never_hides_a_behavioural_failure(tmp_path):
+    from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, FROZEN_JSON, classify, judge, load_ledger
 
+    # These five answers do not depend on what is on disk.
     assert classify("AssertionError: assert 3 == 4") is None
     assert classify("KeyError: 'v1.optimize'") is None
-    assert classify("AssertionError: phase3g1_regime_audit.json must exist") == FROZEN_JSON
-    assert classify("FileNotFoundError: [Errno 2] No such file or directory: 'data/phase3p_results.json'") == FROZEN_JSON
-    assert classify("FileNotFoundError: Authentic telemetry dataset not found at data/external/stanford_vw_golf_thunderhill_2023_11.csv") == EXTERNAL_DATASET
+    assert classify("RuntimeUnavailableError: FMPy execution binary not detected") == BINARY_RUNTIME
+    # An artifact that is present on disk means the guard ran: the failure stands.
+    assert classify("AssertionError: pre_phase4_3_hashes.json must exist") is None
     # A message that names an artifact nobody declared unprovable is a real failure, not a skip.
     undeclared = "data/" + "some_undeclared_ledger" + ".json"
     assert classify(f"FileNotFoundError: [Errno 2] No such file or directory: '{undeclared}'") is None
-    # An artifact that is present on disk means the guard ran: the failure stands.
-    assert classify("AssertionError: pre_phase4_3_hashes.json must exist") is None
-    assert classify("RuntimeUnavailableError: FMPy execution binary not detected") == BINARY_RUNTIME
+
+    # The three below are about artifacts that are ABSENT, and the checkout cannot be asked about
+    # them in both jobs this file runs in: on a clean clone they are missing and the artifact gate
+    # turns the failure into a named skip, and in the Measured data job every producer has run, so
+    # they exist and the correct answer is None. Neither state is the rule under test, so the rule
+    # is judged against a root this test owns, with the real ledger - a bare name resolves under
+    # data/ only because that ledger declares the exact path.
+    ledger = load_ledger()
+    assert judge("AssertionError: phase3g1_regime_audit.json must exist", root=tmp_path, ledger=ledger)[0] == EXTERNAL_DATASET
+    assert judge("FileNotFoundError: [Errno 2] No such file or directory: 'data/phase3p_results.json'", root=tmp_path, ledger=ledger)[0] == FROZEN_JSON
+    assert judge(
+        "FileNotFoundError: Authentic telemetry dataset not found at data/external/stanford_vw_golf_thunderhill_2023_11.csv",
+        root=tmp_path,
+        ledger=ledger,
+    )[0] == EXTERNAL_DATASET
+
+    # The bare name's class comes from what the ledger declares for it, and for phase3g1_regime_audit
+    # that is licensed_dataset: its producer needs the Stanford CSV. The old assertion expected
+    # FROZEN_JSON here, which no state of the repository produced - on a clean clone the failure was
+    # converted into a named skip, which is why the wrong expectation never showed as a red.
+    assert ledger["artifacts"]["data/" + "phase3g1_regime_audit" + ".json"] == "licensed_dataset"
 
 
 def test_conftest_registers_the_gate():

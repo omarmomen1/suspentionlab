@@ -8,19 +8,31 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+_WINDOW_UNITS = {"second": 1, "minute": 60, "hour": 3600}
+
+
 def parse_rate_limit(limit_str: str) -> tuple[int, int]:
+    """Parse "<count>/<window>" where window is a unit, or a multiplier plus a unit.
+
+    "10/minute" is ten a minute. "10/15minute" is ten per fifteen minutes, which the
+    account limits need: a fifteen-minute window cannot be expressed in any single unit
+    the original parser understood, and rounding it to an hour or a minute changes the
+    number the auditor ruled on.
+    """
     try:
         count_str, window_str = limit_str.split("/")
         count = int(count_str)
-        if window_str == "minute":
-            window = 60
-        elif window_str == "second":
-            window = 1
-        elif window_str == "hour":
-            window = 3600
-        else:
-            window = 60
-        return count, window
+        window_str = window_str.strip().lower()
+        if window_str in _WINDOW_UNITS:
+            return count, _WINDOW_UNITS[window_str]
+        for unit, seconds in _WINDOW_UNITS.items():
+            for suffix in (unit, unit + "s"):
+                if window_str.endswith(suffix):
+                    multiplier = window_str[: -len(suffix)].strip()
+                    if not multiplier:
+                        return count, seconds
+                    return count, int(float(multiplier) * seconds)
+        return count, 60
     except Exception:
         return 5, 60
 
@@ -61,9 +73,6 @@ class RateLimiter:
         self.limit_config_key = limit_config_key
 
     async def __call__(self, request: Request, response: Response):
-        from suspensionlab.backend.core import redis_client
-        async_redis_conn = redis_client.get_async_redis_conn()
-
         limit_str = getattr(settings, self.limit_config_key, "5/minute")
         limit_count, window_seconds = parse_rate_limit(limit_str)
 
@@ -86,70 +95,154 @@ class RateLimiter:
             audit_id = user_id
         else:
             # For unauthenticated requests (e.g. login, register, forgot-password, public endpoints),
-            # rate limit strictly by client IP to prevent header-spoofing brute force bypasses.
+            # rate limit by client IP. On this deployment the peer is the studio, so this is a
+            # flood brake rather than a per-client identity: the per-account limits below are what
+            # tell one person's attempts apart from another's.
             client_ip = request.client.host if request.client else "unknown"
             redis_key = f"rate_limit:{self.limit_config_key}:ip:{client_ip}"
             audit_id = None
 
-        now = time.time()
+        return await _enforce(
+            request, response, self.limit_config_key, limit_count, window_seconds, redis_key, audit_id
+        )
 
-        # ── Redis path (preferred) ────────────────────────────────────────────
-        if async_redis_conn is not None:
-            try:
-                import uuid
-                pipeline = async_redis_conn.pipeline(transaction=True)
-                pipeline.zremrangebyscore(redis_key, 0, now - window_seconds)
-                pipeline.zadd(redis_key, {f"{now}:{uuid.uuid4()}": now})
-                pipeline.zcard(redis_key)
-                pipeline.expire(redis_key, window_seconds)
-                results = await pipeline.execute()
-                current_count = results[2]
 
-                remaining = max(0, limit_count - current_count)
-                response.headers["X-RateLimit-Limit"] = str(limit_count)
-                response.headers["X-RateLimit-Remaining"] = str(remaining)
+async def _enforce(
+    request: Request,
+    response: Response,
+    limit_key: str,
+    limit_count: int,
+    window_seconds: int,
+    redis_key: str,
+    audit_id,
+):
+    """Count this request against `redis_key` and refuse if the window is full."""
+    from suspensionlab.backend.core import redis_client
+    async_redis_conn = redis_client.get_async_redis_conn()
+    now = time.time()
 
-                if current_count > limit_count:
-                    response.headers["Retry-After"] = str(window_seconds)
-                    from suspensionlab.backend.security.audit import log_audit_event
-                    log_audit_event(
-                        "RATE_LIMIT_VIOLATION",
-                        user_id=audit_id,
-                        ip=request.client.host if request.client else "unknown",
-                        metadata={"route": request.url.path, "limit_key": self.limit_config_key}
-                    )
-                    raise RateLimitExceededError("Rate limit exceeded. Please try again later.")
-                return True
-
-            except RateLimitExceededError:
-                raise
-            except Exception as redis_err:
-                # Redis command failed — fall through to in-memory fallback
-                logger.warning(
-                    "Redis rate limit command failed (%s), switching to in-memory fallback for %s",
-                    redis_err, redis_key
-                )
-
-        # ── In-memory fallback (fail-CLOSED — never fully open) ───────────────
-        # Billing endpoints get a tighter fallback to prevent financial abuse
-        path = request.url.path
-        is_billing = path.startswith("/billing")
-        fallback_limit = min(limit_count, 50) if is_billing else limit_count
-
+    # ── Redis path (preferred) ────────────────────────────────────────────
+    if async_redis_conn is not None:
         try:
-            current_count = _in_memory_check(redis_key, fallback_limit, window_seconds)
-            remaining = max(0, fallback_limit - current_count)
-            response.headers["X-RateLimit-Limit"] = str(fallback_limit)
+            import uuid
+            pipeline = async_redis_conn.pipeline(transaction=True)
+            pipeline.zremrangebyscore(redis_key, 0, now - window_seconds)
+            pipeline.zadd(redis_key, {f"{now}:{uuid.uuid4()}": now})
+            pipeline.zcard(redis_key)
+            pipeline.expire(redis_key, window_seconds)
+            results = await pipeline.execute()
+            current_count = results[2]
+
+            remaining = max(0, limit_count - current_count)
+            response.headers["X-RateLimit-Limit"] = str(limit_count)
             response.headers["X-RateLimit-Remaining"] = str(remaining)
-            response.headers["X-RateLimit-Fallback"] = "in-memory"
+
+            if current_count > limit_count:
+                response.headers["Retry-After"] = str(window_seconds)
+                from suspensionlab.backend.security.audit import log_audit_event
+                log_audit_event(
+                    "RATE_LIMIT_VIOLATION",
+                    user_id=audit_id,
+                    ip=request.client.host if request.client else "unknown",
+                    metadata={"route": request.url.path, "limit_key": limit_key}
+                )
+                raise RateLimitExceededError("Rate limit exceeded. Please try again later.")
             return True
+
         except RateLimitExceededError:
-            logger.warning(
-                "In-memory rate limit exceeded for %s on %s",
-                redis_key, path
-            )
-            response.headers["Retry-After"] = str(window_seconds)
             raise
+        except Exception as redis_err:
+            # Redis command failed — fall through to in-memory fallback
+            logger.warning(
+                "Redis rate limit command failed (%s), switching to in-memory fallback for %s",
+                redis_err, redis_key
+            )
+
+    # ── In-memory fallback (fail-CLOSED — never fully open) ───────────────
+    # Billing endpoints get a tighter fallback to prevent financial abuse
+    path = request.url.path
+    is_billing = path.startswith("/billing")
+    fallback_limit = min(limit_count, 50) if is_billing else limit_count
+
+    try:
+        current_count = _in_memory_check(redis_key, fallback_limit, window_seconds)
+        remaining = max(0, fallback_limit - current_count)
+        response.headers["X-RateLimit-Limit"] = str(fallback_limit)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+        response.headers["X-RateLimit-Fallback"] = "in-memory"
+        return True
+    except RateLimitExceededError:
+        logger.warning(
+            "In-memory rate limit exceeded for %s on %s",
+            redis_key, path
+        )
+        response.headers["Retry-After"] = str(window_seconds)
+        raise
+
+def _normalise_account(value) -> str | None:
+    """The account a request names, in the form every path will agree on."""
+    if not isinstance(value, str):
+        return None
+    normalised = value.strip().lower()
+    return normalised or None
+
+
+async def _account_from_request(request: Request, field: str) -> str | None:
+    """Read the account identifier out of the request body.
+
+    `await request.body()` caches on the Request, so the route still parses the same body
+    afterwards. A body that is absent or not JSON yields None rather than a shared bucket:
+    an unkeyable request is the address brake's business, and a shared bucket would refuse
+    everybody the way the old address window did.
+    """
+    try:
+        body = await request.body()
+    except Exception:
+        return None
+    if not body:
+        return None
+    try:
+        import json
+        payload = json.loads(body)
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    value = _normalise_account(payload.get(field))
+    if value is None:
+        return None
+    if field == "token":
+        # A reset token identifies the account it was issued for, but it is also a secret:
+        # key on a digest so it never lands in a Redis key or a log line.
+        import hashlib
+        return "token:" + hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
+    return value
+
+
+class AccountRateLimiter:
+    """Limit a request against the account it names rather than the address it came from.
+
+    Sixteen different people signing up from one address is a normal morning; sixteen
+    attempts on one account is an attack. A single address window cannot tell those apart
+    at any number, so the auth limits are keyed here and the address limiter stays as a
+    flood brake beside them. Both run, and either can refuse.
+    """
+
+    def __init__(self, limit_config_key: str, field: str = "email"):
+        self.limit_config_key = limit_config_key
+        self.field = field
+
+    async def __call__(self, request: Request, response: Response):
+        limit_str = getattr(settings, self.limit_config_key, "5/15minute")
+        limit_count, window_seconds = parse_rate_limit(limit_str)
+        account = await _account_from_request(request, self.field)
+        if not account:
+            return True
+        redis_key = f"rate_limit:{self.limit_config_key}:acct:{account}"
+        return await _enforce(
+            request, response, self.limit_config_key, limit_count, window_seconds, redis_key, None
+        )
+
 
 async def record_login_failure(request: Request, email: str):
     from suspensionlab.backend.core import redis_client

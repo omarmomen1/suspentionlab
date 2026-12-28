@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Zap, Shield, Building2, ArrowRight, ExternalLink } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { sameSoldPlan } from "../../lib/planNames";
+import { PRICING_PATH, PUBLISHED_PRO_CHECKOUT_URL, resolvePurchaseLink } from "../../lib/gumroadLinks";
 
 const PLANS = [
   {
@@ -32,7 +33,7 @@ const PLANS = [
     name: "Pro Engineer",
     planKey: "PRO",
     price: "$79",
-    billing: "/ month",
+    billing: "",
     description: "Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports & MATLAB exports.",
     color: "border-signal",
     badge: "Most Popular",
@@ -65,7 +66,7 @@ const PLANS = [
       "Shared Reports",
       "FMI Co-Sim, MSC Adams & MATLAB/Simulink export",
       "Audit logs & REST API access",
-      "Direct team invoicing & SLA support",
+      "Direct team invoicing",
     ],
     cta: "Activate Team Pass",
     ctaHref: "/settings#billing",
@@ -81,7 +82,7 @@ const FAQS = [
   },
   {
     q: "What physics models are included in each tier?",
-    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Team Pass ($499 per seat/year) adds team seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
+    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Team Pass ($499 per seat/year) adds team seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
   },
   {
     q: "How do I activate my license after purchasing?",
@@ -96,8 +97,17 @@ const FAQS = [
 export default function PricingPage() {
   const { user } = useAuth();
   const currentPlanKey = (user?.plan || "FREE").toUpperCase();
-  const gumroadProUrl = process.env.NEXT_PUBLIC_GUMROAD_PRO_URL?.trim() || "";
-  const gumroadTeamUrl = process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL?.trim() || "";
+  // Fail closed. A tier shows a Gumroad button only when the configured product is
+  // one the API can honour for that purchase: a Pro link must be the per-seat Pro
+  // product, a team link the per-seat Team Pass this page sells. Anything else,
+  // including the ten-seat fixed bundle, falls through to the card's /pricing link.
+  // The published listing is the fallback, not a guess: without it this card rendered a
+  // mailto to a domain that does not resolve, so the tier could not be bought at all.
+  const gumroadProUrl = resolvePurchaseLink(
+    "pro",
+    process.env.NEXT_PUBLIC_GUMROAD_PRO_URL || PUBLISHED_PRO_CHECKOUT_URL,
+  );
+  const gumroadTeamUrl = resolvePurchaseLink("team", process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL);
 
   return (
     <div className="min-h-full bg-black pt-[44px]">
@@ -146,9 +156,9 @@ export default function PricingPage() {
             }
 
             const showProGumroad =
-              !isCurrentPlan && !isEnterpriseUser && plan.planKey === "PRO" && Boolean(gumroadProUrl);
+              !isCurrentPlan && !isEnterpriseUser && plan.planKey === "PRO" && gumroadProUrl !== PRICING_PATH;
             const showTeamGumroad =
-              !isCurrentPlan && plan.planKey === "ENTERPRISE" && Boolean(gumroadTeamUrl);
+              !isCurrentPlan && plan.planKey === "ENTERPRISE" && gumroadTeamUrl !== PRICING_PATH;
 
             return (
               <div
@@ -226,29 +236,6 @@ export default function PricingPage() {
                       Activate License Key →
                     </Link>
                   </div>
-                ) : plan.planKey !== "FREE" && !isCurrentPlan && !isEnterpriseUser ? (
-                  // SL-03: a paid tier never dead-ends on a self-link. If the
-                  // Gumroad URL is not configured, the customer gets a real
-                  // invoice/PO request path instead of a button that only
-                  // points back into Settings.
-                  <div className="space-y-2.5">
-                    <a
-                      href={`mailto:enterprise@suspensionlab.pro?subject=${encodeURIComponent(
-                        `${plan.name} purchase / invoice request`
-                      )}&body=${encodeURIComponent(
-                        `Plan: ${plan.name} (${plan.price} ${plan.billing}). Legal entity: \nBilling contact: \nPO number (if any): \nSeats needed: \n`
-                      )}`}
-                      className={`w-full py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 ${plan.ctaStyle}`}
-                    >
-                      Request invoice / PO ({plan.price}) <ArrowRight size={14} />
-                    </a>
-                    <Link
-                      href="/settings#billing"
-                      className="w-full py-2.5 rounded-xl text-xs font-semibold text-gray-300 bg-[#161618] border border-[#2a2a2e] hover:text-white hover:border-[#3c3c42] transition-all flex items-center justify-center gap-1.5"
-                    >
-                      I already have a license key →
-                    </Link>
-                  </div>
                 ) : (
                   <Link
                     href={ctaHref}
@@ -285,7 +272,7 @@ export default function PricingPage() {
         <div className="mt-20 text-center bg-[#0d0d0f] border border-[#1e1e1e] rounded-2xl p-12">
           <h2 className="text-3xl font-semibold text-white mb-3">Still have questions?</h2>
           <p className="text-zinc-400 mb-8">Our team of engineers is happy to walk you through the right plan for your use case.</p>
-          <Link href="mailto:support@suspensionlab.pro"
+          <Link href="mailto:omarmomen685@gmail.com"
             className="inline-flex items-center gap-2 px-6 py-3 bg-signal text-carbon border border-signal font-bold rounded-xl
               hover:bg-[#d6f56e] transition-colors">
             Talk to an Engineer <ArrowRight size={16} />

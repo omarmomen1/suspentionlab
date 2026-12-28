@@ -30,7 +30,10 @@ export const metadata: Metadata = {
   title: "Setup reports | SuspensionLab",
   description:
     "A setup report for one car on one circuit, built from the numbers you already have. Every input sourced or printed as an assumption with the range it moves.",
-  // Preview build. Flip to index: true when the listing is approved and live.
+  // Linked from the nav as of this branch, and still not indexed on purpose: this is the one page
+  // on the site that asks for money, and letting a search engine cache it is a promise that the
+  // price and the three-working-day delivery shown here are what a customer will get. Flipping it
+  // is a one-line change, made after the checkout and the sample PDF are verified end to end.
   robots: { index: false, follow: false },
 };
 

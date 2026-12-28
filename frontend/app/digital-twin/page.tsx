@@ -1165,9 +1165,12 @@ export default function DigitalTwinPage() {
                 </span>
               </div>
               <div>
-                <span className="text-zinc-400 block">Data Integrity</span>
-                <span className="font-semibold text-signal text-sm flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5 inline" /> Validated
+                <span className="text-zinc-400 block">Stream Sequence</span>
+                <span className={`font-semibold text-sm flex items-center gap-1 ${streamMetrics.outOfOrderPackets === 0 && streamMetrics.duplicatePackets === 0 ? "text-signal" : "text-amber-400"}`}>
+                  <CheckCircle className="w-3.5 h-3.5 inline" />{" "}
+                  {streamMetrics.outOfOrderPackets === 0 && streamMetrics.duplicatePackets === 0
+                    ? "In order"
+                    : `${streamMetrics.outOfOrderPackets} out of order, ${streamMetrics.duplicatePackets} duplicate`}
                 </span>
               </div>
             </div>

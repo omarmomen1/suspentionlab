@@ -13,7 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from suspensionlab.backend.core.compute_governance import bounded_run
+from suspensionlab.backend.core.compute_governance import (
+    binding_allowance_for,
+    bounded_run,
+)
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
 from suspensionlab.backend.security.jwt_utils import create_access_token, create_refresh_token, decode_refresh_token
@@ -220,6 +223,17 @@ async def register_trial(
     )
 
 
+async def _binding_allowance(db, user, trial) -> Dict[str, Any]:
+    """The allowance this principal may spend, built in one place for every payload.
+
+    Two endpoints feed the evaluation page - /trials/status and the `trial` block of
+    /trials/workspace - and the page reads the workspace one. Attaching the summary to one and not
+    the other is how #769 shipped a correct endpoint the page never saw. Both call this, and so
+    does /usage, which is the meter in the account menu.
+    """
+    return await binding_allowance_for(db, user, trial)
+
+
 @router.get("/status")
 async def get_trial_status(
     user: UserContext = Depends(verify_api_key),
@@ -237,7 +251,11 @@ async def get_trial_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No trial evaluation record found for this user/organization.",
         )
-    return trial.to_dict()
+    body = trial.to_dict()
+    # The evaluation page used to show only the trial budget, which is not the cap that refuses
+    # first on every account: a trial also carries the plan's monthly meter, and the two drift.
+    body["allowance"] = await _binding_allowance(db, user, trial)
+    return body
 
 
 @router.get("/workspace")
@@ -255,6 +273,14 @@ async def get_evaluation_workspace(
     - Experiment history
     """
     workspace = await TrialService.get_evaluation_workspace(db, user)
+    # The page reads its trial numbers from here, not from /trials/status, so the summary has to
+    # be on this payload as well. Same helper, so the two cannot disagree.
+    if isinstance(workspace, dict) and isinstance(workspace.get("trial"), dict):
+        trial = await TrialService.get_trial_for_user(
+            db, user_id=user.user_id, organization_id=user.organization_id
+        )
+        if trial is not None:
+            workspace["trial"]["allowance"] = await _binding_allowance(db, user, trial)
     return workspace
 
 

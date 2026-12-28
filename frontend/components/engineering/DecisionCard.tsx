@@ -14,8 +14,10 @@ import {
 import ApprovalState from "./ApprovalState";
 
 export interface DecisionPayload {
-  runLabel: string;
-  verdict: "GOOD" | "WARNING" | "CRITICAL";
+  /** The run the decision was made over. Null when the payload names no run, as the command center's does. */
+  runLabel?: string | null;
+  /** The verdict the payload returned. Null when it returned none, which is not the same as WARNING. */
+  verdict: "GOOD" | "WARNING" | "CRITICAL" | null;
   headline: string;
   primaryReason?: string | null;
   layers?: {
@@ -34,8 +36,8 @@ export interface DecisionPayload {
   };
   proposalId?: string;
   approvalStatus?: string;
-  approvedRole?: string;
-  approvalSignature?: string;
+  approvedRole?: string | null;
+  approvalSignature?: string | null;
 }
 
 interface DecisionCardProps {
@@ -46,13 +48,14 @@ interface DecisionCardProps {
 export default function DecisionCard({ decision, className = "" }: DecisionCardProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const verdictConfig = {
+  const verdictConfig = (decision.verdict && {
     GOOD: {
       border: "border-signal/40",
       bg: "bg-black/30",
       text: "text-signal",
       badgeBg: "bg-black/30 border-signal/50",
       icon: CheckCircle2,
+      label: "GOOD",
     },
     WARNING: {
       border: "border-signal/40",
@@ -60,6 +63,7 @@ export default function DecisionCard({ decision, className = "" }: DecisionCardP
       text: "text-signal",
       badgeBg: "bg-black/30 border-signal/50",
       icon: AlertTriangle,
+      label: "WARNING",
     },
     CRITICAL: {
       border: "border-rose-500/40",
@@ -67,13 +71,17 @@ export default function DecisionCard({ decision, className = "" }: DecisionCardP
       text: "text-rose-400",
       badgeBg: "bg-rose-950/60 border-rose-500/50",
       icon: AlertCircle,
+      label: "CRITICAL",
     },
-  }[decision.verdict] || {
+  }[decision.verdict]) || {
+    // No verdict in the payload. The banner says so instead of borrowing a word: an unapproved
+    // proposal is not a warning about the setup, and an absent verdict is not a good one.
     border: "border-white/10",
     bg: "bg-white/[0.02]",
     text: "text-gray-300",
     badgeBg: "bg-white/5 border-white/10",
     icon: AlertCircle,
+    label: "NO VERDICT",
   };
 
   const VerdictIcon = verdictConfig.icon;
@@ -90,9 +98,11 @@ export default function DecisionCard({ decision, className = "" }: DecisionCardP
               className={`px-2.5 py-1 rounded-lg border font-mono font-extrabold text-xs tracking-wider flex items-center gap-1.5 ${verdictConfig.badgeBg} ${verdictConfig.text}`}
             >
               <VerdictIcon size={14} />
-              {decision.verdict}
+              {verdictConfig.label}
             </span>
-            <span className="font-mono text-xs text-gray-400">Run: {decision.runLabel}</span>
+            {decision.runLabel ? (
+              <span className="font-mono text-xs text-gray-400">Run: {decision.runLabel}</span>
+            ) : null}
           </div>
 
           <button
@@ -171,7 +181,7 @@ export default function DecisionCard({ decision, className = "" }: DecisionCardP
         <div className="mt-4 pt-4 border-t border-white/[0.08]">
           <ApprovalState
             proposalId={decision.proposalId}
-            status={decision.approvalStatus || "PROPOSED"}
+            status={decision.approvalStatus ?? ""}
             approvedByRole={decision.approvedRole}
             approvalSignature={decision.approvalSignature}
           />

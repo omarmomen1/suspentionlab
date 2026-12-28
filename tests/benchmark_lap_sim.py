@@ -388,8 +388,12 @@ def bench_single_lap(
     result = solve_lap(v, t, build_ggv=False)
     elapsed = time.perf_counter() - t0
 
+    # solver_converged is None when the solver published no verdict (an open circuit makes a single
+    # pass and has nothing to converge), so None is neither a pass nor a failure here. Only an
+    # explicit False is a failure, and it must not be read as falsy and reported as "did not
+    # converge", which would be a different wrong answer.
     is_converged = (
-        bool(result.solver_converged)
+        result.solver_converged is not False
         and not math.isnan(result.total_time)
         and result.total_time > 0.0
     )
@@ -478,7 +482,8 @@ def bench_10_laps(
     t0 = time.perf_counter()
     for _ in range(num_laps):
         res = solve_lap(v, t, build_ggv=False)
-        if math.isnan(res.total_time) or res.total_time <= 0.0 or not res.solver_converged:
+        # No verdict (None) is not a failure; only an explicit False is.
+        if math.isnan(res.total_time) or res.total_time <= 0.0 or res.solver_converged is False:
             all_converged = False
     total_time = time.perf_counter() - t0
     avg_time = total_time / float(num_laps)
@@ -538,7 +543,8 @@ def bench_100_candidates(
             cand.suspension.k_spring_rear = kr
 
             res = solve_lap(cand, t, build_ggv=False)
-            if math.isnan(res.total_time) or res.total_time <= 0.0 or not res.solver_converged:
+            # No verdict (None) is not a failure; only an explicit False is.
+            if math.isnan(res.total_time) or res.total_time <= 0.0 or res.solver_converged is False:
                 failed_count += 1
         except Exception:
             failed_count += 1

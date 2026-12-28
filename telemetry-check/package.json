@@ -1,0 +1,11 @@
+{
+  "name": "telemetry-check",
+  "private": true,
+  "type": "module",
+  "description": "Free, no-sign-up telemetry page: reads one telemetry file in the browser and shows the measured friction envelope.",
+  "scripts": {
+    "test": "node --test tests/",
+    "serve": "python3 -m http.server 8099 --directory .",
+    "sync-contract": "node scripts/sync-contract.mjs"
+  }
+}

@@ -1,6 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { apiFetch } from "../lib/api";
+import { finishPasswordChange } from "../lib/passwordChanged";
+import { useAuth } from "../contexts/AuthContext";
 
 /**
  * Change the signed-in account's password from Settings > Security & Sessions.
@@ -18,6 +21,9 @@ import { apiFetch } from "../lib/api";
  */
 
 export const CHANGE_PASSWORD_ENDPOINT = "/api/v1/auth/change-password";
+
+/** The server's minimum, repeated here so the form can state its own rule before submit. */
+export const MIN_PASSWORD_LENGTH = 12;
 
 /** What a failed attempt means for the reader, which differs by failure. */
 export type ChangePasswordProblem = {
@@ -67,11 +73,45 @@ export function problemFromResponse(status: number, body: unknown): ChangePasswo
   };
 }
 
+/**
+ * What the form refuses before it asks the server, and why.
+ *
+ * The server still decides everything: this is so the reader hears the rule it already knows before a
+ * round trip rather than after a rejection. The audit that found the reuse hole found it because a
+ * new password equal to the current one went straight to the success alert.
+ */
+export function validateChange(current: string, next: string, confirm: string): ChangePasswordProblem | null {
+  if (!current || !next || !confirm) {
+    return {
+      field: !current ? "current" : !next ? "next" : "confirm",
+      message: "Fill in all three fields: the password you have now, and the new one twice.",
+    };
+  }
+  if (next !== confirm) {
+    return { field: "confirm", message: "The two new passwords are not the same." };
+  }
+  if (next.length < MIN_PASSWORD_LENGTH) {
+    return {
+      field: "next",
+      message: `The new password needs at least ${MIN_PASSWORD_LENGTH} characters.`,
+    };
+  }
+  if (next === current) {
+    return {
+      field: "next",
+      message: "The new password is the same as the current one. Choose a different one.",
+    };
+  }
+  return null;
+}
+
 export default function ChangePasswordCard() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const { logout } = useAuth();
+  const router = useRouter();
   const inFlight = useRef(false);
   const [problem, setProblem] = useState<ChangePasswordProblem | null>(null);
   const [changed, setChanged] = useState<string | null>(null);
@@ -90,15 +130,10 @@ export default function ChangePasswordCard() {
     inFlight.current = true;
     setProblem(null);
     setChanged(null);
-    if (!current || !next || !confirm) {
-      setProblem({
-        field: !current ? "current" : !next ? "next" : "confirm",
-        message: "Fill in all three fields: the password you have now, and the new one twice.",
-      });
-      return;
-    }
-    if (next !== confirm) {
-      setProblem({ field: "confirm", message: "The two new passwords are not the same." });
+    const refused = validateChange(current, next, confirm);
+    if (refused) {
+      setProblem(refused);
+      inFlight.current = false;
       return;
     }
     setBusy(true);
@@ -122,6 +157,10 @@ export default function ChangePasswordCard() {
       setCurrent("");
       setNext("");
       setConfirm("");
+      // The server ended the session this browser was using, so end it here too rather than
+      // leaving a signed-in shell behind a session the account no longer has. The login page
+      // carries the same sentence, so the reader sees it after the redirect.
+      await finishPasswordChange(logout, router.replace);
     } catch {
       setProblem({
         field: null,
@@ -146,6 +185,7 @@ export default function ChangePasswordCard() {
             type="password"
             name="current-password"
             autoComplete="current-password"
+            required
             value={current}
             onChange={(e) => setCurrent(e.target.value)}
             className={fieldClass("current")}
@@ -158,11 +198,16 @@ export default function ChangePasswordCard() {
             type="password"
             name="new-password"
             autoComplete="new-password"
+            required
+            minLength={MIN_PASSWORD_LENGTH}
             value={next}
             onChange={(e) => setNext(e.target.value)}
             className={fieldClass("next")}
             aria-invalid={problem?.field === "next"}
           />
+          <span className="text-xs text-zinc-500" data-testid="new-password-rule">
+            At least {MIN_PASSWORD_LENGTH} characters, and not the password you have now.
+          </span>
         </label>
         <label className="block">
           <span className="text-xs text-zinc-400">New password again</span>
@@ -170,6 +215,8 @@ export default function ChangePasswordCard() {
             type="password"
             name="confirm-password"
             autoComplete="new-password"
+            required
+            minLength={MIN_PASSWORD_LENGTH}
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             className={fieldClass("confirm")}

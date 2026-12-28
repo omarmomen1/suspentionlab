@@ -1,7 +1,7 @@
 """
 tests/test_aero_safety_boundary.py
 ==================================
-Rigorous verification of the 20mm aerodynamic safety boundary:
+Verification of the 20 mm floor this model is defined on, which is a modelling choice rather than a measured stall point:
 1. MultidimensionalAeroMap.check_bounds strictly rejects RH < 20mm
 2. Coupled vehicle equilibrium flags EXTRAPOLATED when 1mm < RH_front < 20mm
 3. Coupled vehicle equilibrium flags UNSUPPORTED and is_valid=False when bottomed out

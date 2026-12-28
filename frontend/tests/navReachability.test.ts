@@ -69,3 +69,46 @@ describe("every page the route config knows about is reachable from the nav", ()
     for (const href of LAP_PAGES) expect(html, href).toContain(`href="${href}"`);
   });
 });
+
+describe("the paid setup-report listing is reachable", () => {
+  /**
+   * The page was built, its buttons reach live checkouts, and it was in no menu: a shop with no sign
+   * on the door. These assertions are about reachability, not about the page's content.
+   */
+  it("is carried by NAV_V2, which feeds the desktop dropdowns and the mobile menu", () => {
+    const navRoutes = NAV_V2.flatMap((g) => g.routes.map((r) => r.href));
+    expect(navRoutes).toContain("/setup-reports");
+    const group = NAV_V2.find((g) => g.routes.some((r) => r.href === "/setup-reports"));
+    // Next to the other commercial link, in the group that holds the workspace entry points.
+    expect(group?.id).toBe("overview");
+  });
+
+  it("is rendered in the header's utility cluster, in the same quiet weight as Docs", () => {
+    const html = renderToStaticMarkup(React.createElement(Navbar));
+    const at = [...html.matchAll(/href="\/setup-reports"/g)].map((m) => m.index ?? -1);
+    expect(at.length).toBeGreaterThan(0);
+    // The right-hand cluster hides these links below xl and styles them like Docs; the menu entries
+    // built from NAV_V2 do not carry that class. This separates "a second way in for a visitor who
+    // is looking for the price" from "the same entry rendered twice".
+    const inUtilityCluster = at.some((i) => html.slice(i, i + 320).includes("hidden xl:inline-flex"));
+    expect(inUtilityCluster).toBe(true);
+    expect(html).toContain('href="/pricing"');
+  });
+
+  it("sits before Pricing in the menu, as it does in the header", () => {
+    // Two views, one order: the paid deliverable leads into the price rather than trailing it, so a
+    // reader moving between the header and the drawer does not see the nav reorder itself.
+    const group = NAV_V2.find((g) => g.id === "overview")!;
+    const hrefs = group.routes.map((r) => r.href);
+    expect(hrefs.indexOf("/setup-reports")).toBeLessThan(hrefs.indexOf("/pricing"));
+  });
+
+  it("is in the mobile menu", () => {
+    const html = renderToStaticMarkup(React.createElement(MobileNav));
+    expect(html).toContain('href="/setup-reports"');
+  });
+
+  it("has a real page file behind it", () => {
+    expect(fs.existsSync(path.join(FRONTEND_ROOT, "app", "setup-reports", "page.tsx"))).toBe(true);
+  });
+});

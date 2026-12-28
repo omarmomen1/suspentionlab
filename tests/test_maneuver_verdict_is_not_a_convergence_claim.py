@@ -33,7 +33,9 @@ def test_a_maneuver_result_states_no_convergence_verdict():
     # this result has no flag that would tell you whether it did.
     assert "does not carry a convergence verdict" in d["verdict_basis"]
     assert "closes no seam" in d["verdict_basis"]
-    assert "Whether the integration behaved is not reported" in d["verdict_basis"]
+    # The sentence that follows the seam clause now comes from integration_completed; a result that
+    # does not track it must say so rather than assert the integration behaved.
+    assert "does not report whether the integration completed" in d["verdict_basis"]
     assert "applies" not in d["verdict_basis"]
 
 

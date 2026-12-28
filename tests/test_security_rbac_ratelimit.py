@@ -375,7 +375,13 @@ async def test_decision_approval_rbac_cross_tenant_and_idempotency(enterprise_se
 
 @pytest.mark.asyncio
 async def test_login_rate_limiting_enforcement():
-    """Verify strict 15/minute rate limiting on /auth/login."""
+    """Verify the per-account sign-in limit on /auth/login.
+
+    The number is 10 per 15 minutes per account, not 15 per minute per address: the auditor
+    ruled that the address is the wrong axis, because sixteen people signing up from one
+    address is a normal morning while sixteen attempts on one account is an attack. Ten
+    attempts on this one account, then a refusal.
+    """
     from suspensionlab.backend.security.rate_limit import _fallback_store
     _fallback_store.clear()
 
@@ -389,12 +395,12 @@ async def test_login_rate_limiting_enforcement():
     headers = {"X-Forwarded-For": f"198.51.100.{uuid.uuid4().int % 250 + 1}"}
 
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # First 15 attempts should be evaluated (returning 401 Unauthorized)
-        for i in range(15):
+        # First 10 attempts are evaluated (401 Unauthorized): the per-account allowance.
+        for i in range(10):
             res = await client.post("/api/v1/auth/login", json=bad_login_payload, headers=headers)
             assert res.status_code == 401, f"Attempt {i+1} expected 401, got {res.status_code}"
 
-        # 16th attempt should be blocked by RateLimiter with 429
+        # The 11th is refused by the per-account limiter with 429
         res_blocked = await client.post("/api/v1/auth/login", json=bad_login_payload, headers=headers)
         assert res_blocked.status_code == 429, f"Expected 429 on 16th attempt, got {res_blocked.status_code}"
         assert "rate limit exceeded" in res_blocked.text.lower()

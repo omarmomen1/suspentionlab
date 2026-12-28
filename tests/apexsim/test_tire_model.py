@@ -132,12 +132,23 @@ def test_combined_slip_recovers_pure_slip_and_respects_the_ellipse():
 
 
 def test_reference_tires_are_labelled_assumed_reference_baselines():
-    """These are our own class-typical numbers, so they must not claim a published source."""
+    """The class-typical sets are our own numbers, so they must not claim a published source.
+
+    The third set, ref-pac2006-235-60r16, is published data and is checked in
+    test_reference_tires_claim_no_source.py.
+    """
     tires = reference_tires()
-    assert set(tires) == {"ref-fsae-10in-slick", "ref-gt3-18in-slick"}
-    for tire in tires.values():
+    assert set(tires) == {
+        "ref-fsae-10in-slick",
+        "ref-gt3-18in-slick",
+        "ref-pac2006-235-60r16",
+    }
+    for tire_id in ("ref-fsae-10in-slick", "ref-gt3-18in-slick"):
+        tire = tires[tire_id]
         assert tire.provenance is Provenance.ASSUMED_DEFAULT
         assert tire.source_ref
         assert "not a fit" in tire.source_ref.lower()
+    # A curve-shape sanity check, for every shipped set: the peak is near the peak friction.
+    for tire in tires.values():
         peak = tire.lateral_capacity(tire.fz0)
         assert peak > 0.9 * tire.mu_y(tire.fz0) * tire.fz0

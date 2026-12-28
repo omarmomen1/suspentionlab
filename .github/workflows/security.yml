@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  issues: write             # the dependency audit raises an issue when an advisory is reported but unaccepted
   security-events: write  # Required to upload SARIF results to GitHub Security tab
   pull-requests: read     # gitleaks-action reads the pull request's commits; on a private
                           # repository that read is denied without this grant, and the scan
@@ -105,13 +106,42 @@ jobs:
           name: pip-audit-results
           path: pip-audit-results.json
 
+      # pip-audit has no severity flag - unlike the Bandit step above, which has one - so the
+      # severity has to be looked up per advisory. This step is the classifier that enforces the
+      # policy this job's name has always claimed: CRITICAL and HIGH block, everything else is
+      # reported. Do not "simplify" it back to a bare `pip-audit`: that command exits 1 on any
+      # advisory at any severity, which is how a MODERATE issue with no published fix stopped
+      # every pull request in December 2026.
       - name: Block on CRITICAL/HIGH vulnerabilities in the pinned set
         run: |
-          pip-audit \
-            --requirement requirements-lock.txt \
-            --no-deps \
-            --disable-pip \
-            --vulnerability-service osv
+          python scripts/ci/classify_pip_audit.py \
+            --results pip-audit-results.json \
+            --acceptances scripts/ci/pip_audit_acceptances.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      # Non-blocking is only honest if it is visible. This raises an issue the first time an
+      # advisory appears that is neither blocking nor accepted, and does not raise a second one
+      # for the same set.
+      - name: Raise an issue for reported advisories that are not accepted
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python scripts/ci/classify_pip_audit.py \
+            --results pip-audit-results.json \
+            --acceptances scripts/ci/pip_audit_acceptances.json \
+            --unaccepted-out unaccepted-advisories.txt || true
+          if [ -s unaccepted-advisories.txt ]; then
+            title="Dependency advisories reported but not accepted"
+            if [ -z "$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number')" ]; then
+              gh issue create --title "$title" --body-file unaccepted-advisories.txt
+            else
+              echo "An open issue already tracks these advisories; see it rather than filing another."
+            fi
+          else
+            echo "Every reported advisory is accepted and on the record."
+          fi
 
   # ── 3. Node.js Dependency Audit — npm audit ─────────────────────────────────
   dependency-audit-node:

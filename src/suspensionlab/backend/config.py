@@ -134,6 +134,14 @@ class Settings(BaseSettings):
     # receipt could ever be delivered. Absent now means the send is refused and logged as an error.
     sendgrid_api_key: str | None = None
     sendgrid_from_email: str = "support@suspensionlab.pro"
+    # MailerSend is the provider that actually has a key and a verified sender, so it is tried first.
+    # The key comes from the environment (MAILERSEND_API_KEY) and is never written down here. The
+    # From sits on MailerSend's trial domain because there is no custom domain yet; keeping it as a
+    # default means a deployment has exactly one value to paste and cannot send from a mistyped
+    # address. Swap it the day a domain exists.
+    mailersend_api_key: str | None = None
+    mailersend_from_email: str = "no-reply@test-pzkmgq7rnpml059v.mlsender.net"
+    mailersend_from_name: str = "SuspensionLab"
     api_key: Optional[str] = None
     allow_origins: str = "http://localhost:8501,http://localhost:3000,http://localhost:3001"
     trusted_proxy_hosts: str = "127.0.0.1,::1"
@@ -142,6 +150,15 @@ class Settings(BaseSettings):
     rate_limit_simulate: str = "300/minute"
     rate_limit_checkout: str = "10/minute"
     rate_limit_login: str = "15/minute"
+    # Auth limits are per account, not per address: sixteen people signing up from one
+    # address is a normal morning, sixteen attempts on one account is an attack, and one
+    # address window cannot tell those apart at any number. The address limiters stay as
+    # flood brakes only, at numbers a busy morning cannot reach.
+    rate_limit_login_account: str = "10/15minute"
+    rate_limit_reset_account: str = "5/15minute"
+    rate_limit_register_account: str = "3/15minute"
+    rate_limit_auth_ip: str = "200/minute"
+    rate_limit_register_ip: str = "60/minute"
     rate_limit_refresh: str = "60/minute"
     rate_limit_session: str = "300/minute"
     rate_limit_auth: str = "120/minute"

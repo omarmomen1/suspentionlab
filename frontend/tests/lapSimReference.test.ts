@@ -148,9 +148,13 @@ describe("the lap-sim page renders the reference card", () => {
   });
 
   it("keeps the four circuits the reference table covers", () => {
+    // The table moved out of the page and into lib/championshipCircuits. The intent is
+    // unchanged: the page must offer these four circuits, so it must use that table.
     const page = read("app/lap-sim/page.tsx");
+    const circuits = read("lib/championshipCircuits.ts");
+    expect(page).toContain("CHAMPIONSHIP_CIRCUITS");
     for (const id of ["spa", "silverstone", "monza", "fsae_michigan"]) {
-      expect(page).toContain(`id: "${id}"`);
+      expect(circuits).toContain(`id: "${id}"`);
     }
   });
 

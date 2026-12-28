@@ -47,7 +47,8 @@ describe("studio vehicle labels", () => {
 
   it("wires /handling's header to the mass, CG and track it runs", () => {
     const src = read("app/handling/page.tsx");
-    expect(src).toContain("handlingVehicleLabel({ m: params.m, h_cg: params.h_cg, tw_f: params.tw_f })");
+    // The strip carries the workspace vehicle's own name, which is where "(not measured)" lives.
+    expect(src).toContain("vehicleName: workspaceVehicle?.name");
     expect(src).toContain("setPageVehicle(pageVehicleLabel)");
   });
 
@@ -55,5 +56,32 @@ describe("studio vehicle labels", () => {
     const src = read("app/14dof/page.tsx");
     expect(src).toContain("LAP14_VEHICLE");
     expect(src).toContain("setPageVehicle({ name: LAP14_VEHICLE.name");
+  });
+
+  it("carries the vehicle's own qualifier, which the assumption notice already states", () => {
+    // The defect: the strip said "Handling model" while the notice three lines below said the
+    // vehicle was "GT3 class-typical baseline (not measured)". Same page, one qualifier, missing
+    // from the label a reader meets first.
+    const label = handlingVehicleLabel({
+      m: 1320,
+      h_cg: 0.42,
+      tw_f: 1.62,
+      vehicleName: "GT3 class-typical baseline (not measured)",
+    });
+    expect(label.name).toContain("not measured");
+    expect(label.name).toContain("GT3 class-typical baseline");
+    expect(label.name).toContain("Handling model");
+    expect(label.version).toContain("1320 kg");
+  });
+
+  it("says only what it knows when there is no vehicle name", () => {
+    const label = handlingVehicleLabel({ m: 1320, h_cg: 0.42, tw_f: 1.62 });
+    expect(label.name).toBe("Handling model");
+  });
+
+  it("does not invent a qualifier for a vehicle that has one of its own", () => {
+    const label = handlingVehicleLabel({ m: 900, h_cg: 0.3, tw_f: 1.4, vehicleName: "My FSAE car" });
+    expect(label.name).toBe("Handling model - My FSAE car");
+    expect(label.name).not.toContain("not measured");
   });
 });

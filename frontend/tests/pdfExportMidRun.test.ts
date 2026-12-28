@@ -58,11 +58,16 @@ describe("the PDF export is closed while a solve runs", () => {
     const body = src.slice(src.indexOf("const handleExport = useCallback"));
     const guard = body.indexOf("if (disabled)");
     expect(guard, "no disabled guard in handleExport").toBeGreaterThan(-1);
-    for (const build of ["buildReport(", "saveReport(", "downloadDecisionReport(", "legacyReport("]) {
+    for (const build of ["buildReport(", "deliverFile(", "fetchDecisionReport(", "legacyReport("]) {
       const at = body.indexOf(build);
       expect(at, `${build} not found in handleExport`).toBeGreaterThan(-1);
       expect(guard, `${build} runs before the disabled guard`).toBeLessThan(at);
     }
+    // And nothing asynchronous can start before the guard: the first await in the handler
+    // comes after it, so no build or delivery path can be entered while a run is in flight.
+    const firstAwait = body.indexOf("await ");
+    expect(firstAwait, "no await in handleExport").toBeGreaterThan(-1);
+    expect(guard, "the first await runs before the disabled guard").toBeLessThan(firstAwait);
   });
 });
 

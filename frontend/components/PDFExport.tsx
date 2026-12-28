@@ -4,7 +4,8 @@ import { FileDown, Loader2 } from "lucide-react";
 import PlanGate from "./PlanGate";
 import type { ReportDocument } from "../lib/report/model";
 import { legacyReport } from "../lib/report/legacy";
-import { saveReport } from "../lib/report/render";
+import { reportBlob } from "../lib/report/render";
+import { deliverFile, type DeliveredFile } from "../lib/report/deliver";
 
 export interface PinnedLedgerRow {
   parameter: string;
@@ -106,6 +107,7 @@ export default function PDFExport({
 }: PDFExportProps) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [delivered, setDelivered] = useState<DeliveredFile | null>(null);
 
   const handleExport = useCallback(async () => {
     // The button is disabled while a run is in flight. This guard covers the
@@ -117,12 +119,14 @@ export default function PDFExport({
     }
     setExporting(true);
     setExportError(null);
+    setDelivered(null);
     try {
       // SL-07: a stored run is exported by the backend so the PDF carries the
       // authentic hashes and approval state instead of a browser-side render.
       if (runLabel) {
-        const { downloadDecisionReport } = await import("../lib/reportExport");
-        await downloadDecisionReport(runLabel);
+        const { fetchDecisionReport } = await import("../lib/reportExport");
+        const fetched = await fetchDecisionReport(runLabel);
+        setDelivered(await deliverFile(fetched.blob, fetched.fileName));
         return;
       }
 
@@ -153,7 +157,8 @@ export default function PDFExport({
             approval,
           });
 
-      await saveReport(document, `${fileName}-${document.docId}.pdf`);
+      const blob = await reportBlob(document);
+      setDelivered(await deliverFile(blob, `${fileName}-${document.docId}.pdf`));
     } catch (err) {
       console.error("PDF export failed:", err);
       setExportError(err instanceof Error ? err.message : String(err));
@@ -205,8 +210,29 @@ export default function PDFExport({
           : <><FileDown size={13} className="text-signal" /> Export PDF Report</>}
       </button>
       {exportError && (
-        <span role="alert" className="text-xs text-rose-400 font-mono max-w-[240px] truncate" title={exportError}>
+        <span
+          role="alert"
+          aria-live="assertive"
+          className="text-xs text-rose-400 font-mono max-w-[320px] whitespace-normal leading-snug"
+        >
           Export failed: {exportError}
+        </span>
+      )}
+      {delivered && (
+        // The download may have been suppressed without an error. The link is the guarantee:
+        // the file is here whether or not the browser saved it.
+        <span role="status" aria-live="polite" className="text-xs text-slate-300 font-mono max-w-[320px] whitespace-normal leading-snug">
+          Report ready:{" "}
+          <a
+            href={delivered.url}
+            download={delivered.fileName}
+            target="_blank"
+            rel="noopener"
+            className="text-signal underline hover:text-signal/80"
+          >
+            {delivered.fileName}
+          </a>
+          . If no download started, open the link.
         </span>
       )}
     </PlanGate>

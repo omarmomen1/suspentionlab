@@ -197,10 +197,13 @@ describe("the three sentences", () => {
     expect(backendStateCopy("quota")).not.toMatch(/month|week|day/i);
   });
 
-  it("keeps the original copy for the case it describes", () => {
+  it("says nothing is shown, rather than promising states it does not display", () => {
+    // The old sentence promised "unvalidated telemetry states" and every card then showed the
+    // sentence itself, so the page promised a state it never displayed.
     expect(backendStateCopy("unavailable")).toBe(
-      "Engineering services unavailable. Displaying unvalidated telemetry states.",
+      "Engineering services did not answer, so nothing on this page is shown.",
     );
+    expect(backendStateCopy("unavailable")).not.toContain("Displaying");
   });
 
   it("does not reuse one sentence for the nap and the outage", () => {

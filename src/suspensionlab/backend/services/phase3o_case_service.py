@@ -109,6 +109,33 @@ class Phase3OCaseService:
     }
 
     @classmethod
+    def phase3n_evidence(cls) -> Dict[str, Any]:
+        """What phase 3O can actually know about phase 3N, computed rather than asserted.
+
+        This used to be the literal string "CLOSED_EFFECT_UNRESOLVED": a claim that a stage had
+        closed with its effect unresolved, made without ever looking at that stage. Nothing in this
+        repository produces phase 3N's simulation audit, so in a clean tree phase 3N has not run at
+        all, and the honest report says that in words instead of in a token a reader has to decode.
+        """
+        from suspensionlab.backend.services.phase3n_case_service import Phase3NCaseService
+
+        audit = Phase3NCaseService.AUDIT_PATH
+        if audit.exists():
+            return {
+                "ran": True,
+                "state": "audit_present",
+                "reason": f"phase 3N simulation audit present at {audit}",
+            }
+        return {
+            "ran": False,
+            "state": "not_run",
+            "reason": (
+                f"phase 3N has not run: {audit} is not in the tree, and nothing in this repository "
+                "produces it"
+            ),
+        }
+
+    @classmethod
     def verify_pre_execution_integrity(cls) -> Dict[str, Any]:
         """Verifies cryptographic protocol hash, physics immutability, dataset SHA, and archive integrity."""
         # 1. Canonical manifest hash
@@ -152,7 +179,7 @@ class Phase3OCaseService:
             "historical_archive_verified": True,
             "dataset_sha_verified": True,
             "protected_physics_verified": True,
-            "phase3n_status": "CLOSED_EFFECT_UNRESOLVED",
+            "phase3n_evidence": cls.phase3n_evidence(),
             "firewall_status": "HOLDOUTS_SEALED",
         }
 

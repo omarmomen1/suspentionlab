@@ -47,6 +47,11 @@ def _patch(monkeypatch, trial, monthly_used: int):
 
     monkeypatch.setattr(usage_routes.TrialService, "get_trial_for_user", fake_trial)
     monkeypatch.setattr(usage_routes, "get_monthly_usage", fake_monthly)
+    # The binding allowance reads the meter where it is built, not in this route, so the read has
+    # to be stubbed there too or the route sees an unreadable month and falls back to the budget.
+    from suspensionlab.backend.core import compute_governance
+
+    monkeypatch.setattr(compute_governance, "get_monthly_usage", fake_monthly)
 
 
 async def test_a_trial_account_reads_the_counter_its_gate_reads(monkeypatch):
@@ -62,13 +67,29 @@ async def test_a_trial_account_reads_the_counter_its_gate_reads(monkeypatch):
     assert out["days_remaining"] == 3
 
 
-async def test_a_trial_account_with_runs_left_reports_the_runs_it_has(monkeypatch):
+async def test_a_trial_account_with_runs_left_reports_the_cap_that_would_refuse_first(monkeypatch):
+    """Two caps, one meter. It reports the tighter one, which is the one the gate enforces.
+
+    With 12 of 50 evaluation runs used and 42 of the month's 50, the month is the cap that refuses
+    first (8 left against 38), so that is the number the meter must state. Reporting the trial
+    counter here was the mirror of the bug this file was written for: right in one direction,
+    wrong in the other.
+    """
     _patch(monkeypatch, _Trial(used=12, limit=50), monthly_used=42)
 
     out = await usage_routes.get_usage(user=_user(), db=None)
 
-    assert (out["sims_used"], out["quota"], out["remaining"]) == (12, 50, 38)
-    assert out["utilization_pct"] == 24.0
+    assert out["meter"] == "monthly"
+    assert (out["sims_used"], out["quota"], out["remaining"]) == (42, 50, 8)
+
+
+async def test_a_trial_account_whose_budget_is_the_tighter_cap_reports_the_budget(monkeypatch):
+    _patch(monkeypatch, _Trial(used=48, limit=50), monthly_used=42)
+
+    out = await usage_routes.get_usage(user=_user(), db=None)
+
+    assert out["meter"] == "trial"
+    assert (out["sims_used"], out["quota"], out["remaining"]) == (48, 50, 2)
 
 
 async def test_a_paid_account_keeps_the_monthly_plan_quota(monkeypatch):

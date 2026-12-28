@@ -31,7 +31,7 @@ export default function DpaPage() {
         <div className="rounded-xl border border-white/20 bg-white/[0.04] p-4 mb-10 text-sm text-gray-200 leading-relaxed">
           <span className="font-semibold text-white inline-flex items-center gap-1.5 mr-1"><TriangleAlert size={15} aria-hidden="true" />Warning:</span>
           This page is a template, not legal advice and not a signed agreement. A countersigned copy is available on request from{" "}
-          <a className="text-signal hover:underline" href="mailto:legal@suspensionlab.pro">legal@suspensionlab.pro</a>.
+          <a className="text-signal hover:underline" href="mailto:omarmomen685@gmail.com">omarmomen685@gmail.com</a>.
         </div>
 
         <div className="space-y-10 text-sm leading-relaxed">
@@ -107,7 +107,7 @@ export default function DpaPage() {
             <h2 className="text-lg font-semibold text-white mb-3">8. Execution</h2>
             <p>
               Request the signable version from{" "}
-              <a className="text-signal hover:underline" href="mailto:legal@suspensionlab.pro">legal@suspensionlab.pro</a>{" "}
+              <a className="text-signal hover:underline" href="mailto:omarmomen685@gmail.com">omarmomen685@gmail.com</a>{" "}
               with your legal entity name, registered address and signatory.
             </p>
           </section>

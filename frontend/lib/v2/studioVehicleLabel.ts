@@ -24,6 +24,13 @@ export interface HandlingLabelParams {
   m: number;
   h_cg: number;
   tw_f: number;
+  /**
+   * The workspace vehicle's own name, which is where its provenance lives - the seeded vehicle is
+   * called "GT3 class-typical baseline (not measured)". The strip used to say "Handling model" and
+   * nothing else, while the assumption notice three lines below said the vehicle was not measured,
+   * so the qualifier existed on the page and was missing from the label a reader meets first.
+   */
+  vehicleName?: string | null;
 }
 
 export interface StudioVehicleLabel {
@@ -47,8 +54,9 @@ export function fullCarVehicleLabel(p: FullCarLabelParams): StudioVehicleLabel {
 }
 
 export function handlingVehicleLabel(p: HandlingLabelParams): StudioVehicleLabel {
+  const vehicle = (p.vehicleName ?? "").trim();
   return {
-    name: "Handling model",
+    name: vehicle ? `Handling model - ${vehicle}` : "Handling model",
     version: `${p.m} kg / CG ${p.h_cg} m / track ${p.tw_f} m`,
     note: "mass, CG height and track seeded from the workspace vehicle; springs and anti-roll bars are the handling model's own defaults",
   };

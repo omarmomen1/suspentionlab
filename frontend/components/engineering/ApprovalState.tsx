@@ -11,10 +11,10 @@ export type ApprovalStatusType = "APPROVED" | "REJECTED" | "PROPOSED" | "PENDING
 interface ApprovalStateProps {
   proposalId: string;
   status: ApprovalStatusType | string;
-  approvedByRole?: string;
-  approvedAt?: string;
-  approvalSignature?: string;
-  proposalHash?: string;
+  approvedByRole?: string | null;
+  approvedAt?: string | null;
+  approvalSignature?: string | null;
+  proposalHash?: string | null;
   onStatusChange?: (newStatus: "APPROVED" | "REJECTED") => void;
   className?: string;
 }
@@ -72,6 +72,10 @@ export default function ApprovalState({
 
   const isApproved = currentStatus === "APPROVED";
   const isRejected = currentStatus === "REJECTED";
+  // A status the payload did not send is not "pending": pending says a sign-off is outstanding,
+  // which is a fact about the decision, not about what the page managed to read. The command
+  // center used to default a missing status to APPROVED, so this state had nowhere to land.
+  const statusKnown = isApproved || isRejected || currentStatus === "PROPOSED" || currentStatus === "PENDING";
 
   return (
     <div
@@ -97,10 +101,15 @@ export default function ApprovalState({
               <XCircle size={15} className="text-rose-400" />
               <span className="text-rose-400 font-extrabold">REJECTED BY ENGINEERING</span>
             </>
-          ) : (
+          ) : statusKnown ? (
             <>
               <Clock size={15} className="text-signal" />
               <span className="text-signal font-extrabold">PENDING SIGN-OFF</span>
+            </>
+          ) : (
+            <>
+              <Clock size={15} className="text-gray-500" />
+              <span className="text-gray-400 font-extrabold">SIGN-OFF STATE NOT REPORTED</span>
             </>
           )}
         </div>
@@ -120,13 +129,19 @@ export default function ApprovalState({
             Signed-off: <span className="text-white">{new Date(approvedAt).toLocaleString()}</span>
           </div>
         )}
-        {sig && (
+        {sig ? (
           <div className="flex items-center gap-1 text-xs text-zinc-400 truncate" data-testid="approval-hmac-signature">
             <ShieldCheck size={11} className="text-signal shrink-0" />
             <span>HMAC Sig:</span>
             <span className="font-mono text-gray-400 truncate">{sig}</span>
           </div>
-        )}
+        ) : isApproved ? (
+          <div className="flex items-center gap-1 text-xs text-zinc-400 truncate" data-testid="approval-hmac-signature">
+            <ShieldCheck size={11} className="text-gray-500 shrink-0" />
+            <span>HMAC Sig:</span>
+            <span className="font-mono text-gray-500">not reported</span>
+          </div>
+        ) : null}
         {proposalHash && (
           <div className="flex items-center gap-1 text-xs text-zinc-400 truncate">
             <Hash size={11} className="shrink-0" />
@@ -137,7 +152,7 @@ export default function ApprovalState({
       </div>
 
       {/* Decision Actions for Pending Proposals */}
-      {!isApproved && !isRejected && (
+      {(currentStatus === "PROPOSED" || currentStatus === "PENDING") && (
         <div className="mt-3 pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="text-xs text-gray-400 flex items-center gap-1">
             {!canApprove && (

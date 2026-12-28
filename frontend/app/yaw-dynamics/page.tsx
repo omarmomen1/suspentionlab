@@ -292,7 +292,8 @@ function YawDynamicsDashboard() {
           </StudioCard>
         </>
       }
-      numbersColumn={hasRun ? {
+      numbersColumn={{
+        note: hasRun ? undefined : "Not run yet. The numbers appear after a solve; the inputs below are live now.",
         rows,
         allInputs: (
           <div className="space-y-4" data-testid="yaw-all-inputs">
@@ -327,7 +328,7 @@ function YawDynamicsDashboard() {
             </ParamGroup>
           </div>
         ),
-      } : undefined}
+      }}
       footer={{ build: "/intelligence/yaw + transient", runAt: ranAt, acceptance: null }}
       inventory={YAW_INVENTORY}
     >

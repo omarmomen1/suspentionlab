@@ -63,7 +63,10 @@ def test_contributor_classification_matrix(cf_data):
 
     assert matrix["transmission_gear_clamping_discrepancy"]["classification"] == "PRIMARY_CONTRIBUTOR"
     assert matrix["synthetic_engine_torque_envelope"]["classification"] == "SECONDARY_CONTRIBUTOR"
-    assert matrix["aerodynamic_drag"]["classification"] == "PRIMARY_CONTRIBUTOR"
+    # Withdrawn 2026-12-14: the drag force in this run is an assumed term with no citation and no test data
+    # behind it, so it cannot be classified as a cause of the discrepancy.
+    # See docs/phase3h1_validation_status.md section 3.
+    assert matrix["aerodynamic_drag"]["classification"] == "NOT_SUPPORTED"
     assert matrix["road_grade_gravity"]["classification"] == "PRIMARY_CONTRIBUTOR"
     assert matrix["lateral_scrub_coriolis"]["classification"] == "MINOR_CONTRIBUTOR"
     assert matrix["rolling_resistance"]["classification"] == "NOT_SUPPORTED"

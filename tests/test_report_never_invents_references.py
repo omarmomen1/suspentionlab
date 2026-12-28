@@ -133,7 +133,11 @@ async def test_a_report_with_a_missing_reference_is_not_stamped_verified():
     report = await report_service.create_or_get_persisted_report(
         _db_returning(run, None), "RUN-000185", USER_ID, "engineer@team.example", "LEAD_ENGINEER"
     )
-    assert report.provenance == "client-asserted"
+    # Not verified, because a reference the run does not carry cannot be signed into it. Not
+    # client-asserted either: this report was built from a run the server executed, and telling
+    # the reader otherwise said the engine had not produced numbers the engine produced.
+    assert report.provenance == "server_executed_missing_references"
+    assert report.provenance != "client-asserted"
     assert report.tire_ref is None
 
 

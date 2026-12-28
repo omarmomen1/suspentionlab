@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Telemetry Check · SuspensionLab</title>
+    <meta name="description" content="Drop one telemetry file and see the measured friction envelope, the speed trace and what the file actually contains. Free, no account, read in your browser." />
+    <meta name="robots" content="index,follow" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wordmark">
+        <span class="wordmark-brand">suspensionlab</span>
+        <span class="wordmark-slash">/</span>
+        <span class="wordmark-page">telemetry check</span>
+      </div>
+      <p class="promise">
+        One telemetry file, read in this tab. No account, and nothing is uploaded: the file never leaves your browser.
+      </p>
+    </header>
+
+    <main>
+      <section id="dropzone" class="dropzone" aria-labelledby="dropzone-title" tabindex="0">
+        <h1 id="dropzone-title">Drop a telemetry file</h1>
+        <p class="dropzone-formats">
+          CSV from MoTeC i2, AiM Race Studio 3, or any logger · Racelogic <code>.vbo</code> · up to 50 MB
+        </p>
+        <div class="dropzone-actions">
+          <button id="choose" type="button" class="button">Choose a file</button>
+          <span id="dropzone-status" class="dropzone-status" role="status" aria-live="polite"></span>
+        </div>
+        <input id="file-input" type="file" accept=".csv,.tsv,.txt,.vbo,text/csv,text/plain" hidden />
+        <details class="refusals">
+          <summary>Files this page does not read, and how to export them</summary>
+          <table>
+            <thead>
+              <tr><th>File</th><th>What to do</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>MoTeC <code>.ld</code>, <code>.ldx</code></td><td>Open in MoTeC i2, then <em>File &gt; Export &gt; CSV</em>, and drop that CSV here.</td></tr>
+              <tr><td>AiM <code>.xrk</code>, <code>.xrz</code>, <code>.drk</code></td><td>Open in Race Studio 3, right-click the session, export as CSV, and drop that CSV here.</td></tr>
+              <tr><td>Racelogic <code>.vbo</code></td><td>Read directly. Nothing to convert.</td></tr>
+              <tr><td>iRacing <code>.ibt</code></td><td>Not read. That is simulator data, not a logged car.</td></tr>
+              <tr><td><code>.mat</code>, <code>.mldatx</code>, <code>.zip</code></td><td>Export the channels as CSV first, or unzip the archive.</td></tr>
+            </tbody>
+          </table>
+          <p class="refusals-note">
+            Binary logs are not read because their layouts are not published. Reading them would mean reverse
+            engineering, and a parser built that way can be quietly wrong about a number.
+          </p>
+        </details>
+      </section>
+
+      <section id="error" class="panel error" hidden aria-live="polite">
+        <h2 id="error-title">That file could not be read</h2>
+        <p id="error-message"></p>
+        <p id="error-detail" class="muted"></p>
+        <p id="error-paid" class="paid-path" hidden>
+          This page reads CSV exports, and iRacing writes <code>.ibt</code>: export the session as CSV and it works
+          here. The written read takes the same CSV, and its own page says plainly that <code>.ibt</code>,
+          <code>.ld</code>, <code>.xrk</code> and <code>.drk</code> must be converted first:
+          <a href="https://www.fiverr.com/omarmomen176/analyze-iracing-telemetry-data" rel="noopener">order a written read on Fiverr</a>.
+        </p>
+        <button type="button" class="button button-quiet" data-reset>Try another file</button>
+      </section>
+
+      <section id="result" hidden>
+        <div class="result-head">
+          <div>
+            <h2 id="result-file" class="result-file"></h2>
+            <p id="result-sub" class="muted"></p>
+          </div>
+          <button type="button" class="button button-quiet" data-reset>Another file</button>
+        </div>
+
+        <div id="session-card" class="session-card" aria-label="Session facts"></div>
+
+        <figure class="panel chart-panel envelope-panel">
+          <figcaption>
+            <span class="eyebrow">Measured friction envelope</span>
+            <span id="envelope-caption" class="caption"></span>
+          </figcaption>
+          <div id="envelope-chart" class="chart"></div>
+          <div id="envelope-numbers" class="numbers"></div>
+          <p id="envelope-note" class="muted small"></p>
+        </figure>
+
+        <figure class="panel chart-panel">
+          <figcaption>
+            <span class="eyebrow">Speed</span>
+            <span id="trace-caption" class="caption"></span>
+          </figcaption>
+          <div id="trace-chart" class="chart"></div>
+          <p id="trace-note" class="muted small"></p>
+        </figure>
+
+        <section class="panel" aria-labelledby="inventory-title">
+          <h3 id="inventory-title" class="panel-title">Every column in the file</h3>
+          <div class="table-wrap">
+            <table class="inventory">
+              <thead>
+                <tr>
+                  <th>Column</th><th>Read as</th><th>Unit</th><th class="num">Min</th><th class="num">Max</th><th class="num">Mean</th><th class="num">Present</th><th>State</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-body"></tbody>
+            </table>
+          </div>
+          <div id="unrecognized" class="unrecognized"></div>
+        </section>
+
+        <section class="panel not-done" aria-labelledby="notdone-title">
+          <h3 id="notdone-title" class="panel-title">What this page did not do</h3>
+          <ul>
+            <li>No setup analysis. It does not tell you what to change on the car.</li>
+            <li>No simulation and no comparison against a model. There is no car in this page, only your file.</li>
+            <li>No lap times and no per-lap comparison. The file is read as one continuous record, whatever lap markers it carries.</li>
+            <li>No derived channels. Every number shown is a column that was in the file.</li>
+            <li>No sensor check. If a sensor was wrong, the file is wrong and this page cannot know: it checks the file, not the car.</li>
+          </ul>
+        </section>
+
+        <aside class="panel funnel" aria-labelledby="funnel-title">
+          <h3 id="funnel-title" class="panel-title">What the studio does with the same file</h3>
+          <ul class="funnel-list">
+            <li><strong>Correlate the lap against a simulated car</strong><span>The measured trace and the model's, on the same axes.</span></li>
+            <li><strong>Compare two laps against the model</strong><span>Where the time went, not just that it went.</span></li>
+            <li><strong>Run setup what-ifs before you touch the car</strong><span>Springs, bars, dampers, ride heights, on your own geometry.</span></li>
+            <li><strong>Export a report</strong><span>PDF and MATLAB, for the people who were not in the debrief.</span></li>
+          </ul>
+          <p class="funnel-link">
+            <a href="https://suspensionlab-studio.onrender.com/telemetry" rel="noopener">Open the studio</a>
+            <span class="muted small">Sign-in is needed there. This page never asks for one.</span>
+          </p>
+        </aside>
+
+        <p class="paid-path">
+          The numbers above come from your file. A written read, with the assumptions, the limits, and what the data
+          cannot establish, is done by hand:
+          <a href="https://www.fiverr.com/omarmomen176/analyze-iracing-telemetry-data" rel="noopener">order a written read on Fiverr</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Telemetry Check is part of <a href="https://suspensionlab-studio.onrender.com" rel="noopener">SuspensionLab</a>.
+        The file you drop is parsed in this browser tab and is never uploaded, stored or logged.
+      </p>
+      <p>
+        Not affiliated with or endorsed by MoTeC, AiM or Racelogic. MoTeC, AiM, Race Studio and VBOX are trademarks of
+        their owners, named here only to say which exports this page reads.
+      </p>
+      <p>No warranty. Nothing here is engineering advice.</p>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

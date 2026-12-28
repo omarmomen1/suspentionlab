@@ -142,7 +142,11 @@ export const LAPSIM_PANELS: StudioItem[] = [
   item("lapsim.panel.trackmap", "Track Map & Sectors", "panel", 2),
   item("lapsim.panel.traces", "Telemetry Traces", "panel", 2),
   item("lapsim.panel.surface", "Setup Response Surface", "panel", 2),
-  item("lapsim.panel.terrain", "3D Terrain Elevation", "panel", 2),
+  // The name is true at every width: a 3D terrain view at lg and up, a 2D elevation profile below it.
+  // It used to say "3D", which was a lie at any width under the lg breakpoint where the canvas is
+  // not mounted. A static label in an inventory cannot know the viewport, so the label stops
+  // claiming a form factor rather than growing a second copy of the threshold.
+  item("lapsim.panel.terrain", "Terrain Elevation", "panel", 2),
   item("lapsim.panel.envelope", "GG Envelope", "panel", 2),
   item("lapsim.panel.delta", "Setup A vs B Delta", "panel", 2),
   item("lapsim.panel.opportunities", "Corner Opportunity Finder", "panel", 2),

@@ -112,11 +112,13 @@ describe("Wave 6 review fixes: session-expired signalling and re-auth email", ()
     // shouldOpenExpiryModal, which requires a held session and no deliberate sign-out;
     // none may fire unguarded.
     expect((ctx.match(/setSessionExpired\(true\)/g) || []).length).toBe(3);
+    // The guard now also carries the route, so it can stay shut on /auth/* where a sign-in
+    // form is already on screen. What the guard decides is tested by behaviour in
+    // tests/reAuthRecovery.test.ts; this file only holds the wiring: three sites, none
+    // unguarded, every one passing the route it is sitting on.
     const guarded =
-      /if \(shouldOpenExpiryModal\("session-expired", hadSessionRef\.current, isSigningOut\(\)\)\) \{\s*setSessionExpired\(true\);\s*\}/g;
+      /if \(shouldOpenExpiryModal\("session-expired", hadSessionRef\.current, isSigningOut\(\), currentPath\(\)\)\) \{\s*setSessionExpired\(true\);\s*\}/g;
     expect((ctx.match(guarded) || []).length).toBe(3);
-    const check = read("lib/entitlementCheck.ts");
-    expect(check).toMatch(/hadSession && !signingOut/);
   });
 });
 

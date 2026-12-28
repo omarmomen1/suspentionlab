@@ -91,10 +91,13 @@ export default function TelemetrySyncView() {
         latG[i] = 3.8 * Math.sin(dtCorner * 0.8);
         longG[i] = 0.4 * Math.sin(dtCorner);
         steer[i] = 45 * Math.sin(dtCorner * 0.8);
-        // Curb strike spike at t = 12.8s
-        const spike = Math.abs(t - 12.8) < 0.15 ? 580 : 0;
-        damperVel[i] = 40 * Math.cos(t * 12) + spike;
-        rideHeight[i] = 26 + 8 * Math.sin(dtCorner * 0.8) - (spike > 0 ? 9 : 0);
+        // Curb strike at t = 12.8s: one 700 mm/s (0.70 m/s) damper impact, 80 ms wide. A kerb
+        // strike is a short transient, so this is a half-sine rather than a flat top; the panel
+        // should show one event, and the value has to clear the 0.60 m/s impact threshold.
+        const dtCurb = Math.abs(t - 12.8);
+        const curbStrike = dtCurb < 0.04 ? 700 * Math.cos((dtCurb / 0.04) * (Math.PI / 2)) : 0;
+        damperVel[i] = 40 * Math.cos(t * 12) + curbStrike;
+        rideHeight[i] = 26 + 8 * Math.sin(dtCorner * 0.8) - (curbStrike > 0 ? 9 : 0);
       } else {
         // Acceleration out of Malmedy
         const dtExit = t - 18.0;
@@ -139,6 +142,10 @@ export default function TelemetrySyncView() {
             timestamps: rawDataset.ts,
             values: vals,
             channel_name: ch.id,
+            // The demo trace and the chart above it are in this channel's own unit (damper
+            // velocity is mm/s here). Without it the detector reads millimetres as metres and
+            // reports a startup transient as metres per second of damper piston velocity.
+            channel_unit: ch.unit,
             target_points: targetPoints,
             detect_events: true,
           });

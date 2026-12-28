@@ -595,6 +595,12 @@ export async function saveReport(doc: ReportDocument, fileName: string): Promise
   pdf.save(fileName);
 }
 
+/** The rendered document as a Blob, so one delivery path can hand every export over. */
+export async function reportBlob(doc: ReportDocument): Promise<Blob> {
+  const pdf = await renderReport(doc);
+  return pdf.output("blob");
+}
+
 /** Bytes for a headless check or a server-side write. */
 export async function reportBytes(doc: ReportDocument): Promise<Uint8Array> {
   const pdf = await renderReport(doc);

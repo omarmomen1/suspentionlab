@@ -174,7 +174,17 @@ export default function UserMenu() {
           </div>
 
           <div className="border-t border-[#1e1e1e] py-1">
-            <button onClick={() => { logout(); setOpen(false); }}
+            <button onClick={() => {
+              // Signing out on a protected page left the reader on that page's URL with the
+              // anonymous header over it. Sign-out ends with a sign-in page, not with the page the
+              // session was needed for.
+              logout();
+              setOpen(false);
+              // A full navigation rather than a client-side push: sign-out ends the session, so the
+              // next page should not be rendered by the code that still holds its state. It also
+              // keeps this component free of a router context it does not otherwise need.
+              window.location.assign("/auth/login");
+            }}
               className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-red-500
                 hover:bg-red-950/20 transition-colors">
               <LogOut size={13} /> Sign Out

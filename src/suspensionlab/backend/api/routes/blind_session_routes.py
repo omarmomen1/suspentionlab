@@ -49,8 +49,11 @@ from suspensionlab.backend.services.blind_prediction_schema import (
 )
 from suspensionlab.backend.services.evidence_graph_service import (
     EntityNotFoundError,
+    EvidenceGraphError,
     TenantIsolationError,
 )
+
+from suspensionlab.backend.api.route_errors import internal_failure
 
 logger = logging.getLogger(__name__)
 
@@ -167,9 +170,14 @@ async def create_session(
         return await BlindEngineeringService.get_session(db, session.id, user_context)
     except (EntityNotFoundError, TenantIsolationError) as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except (BlindEngineeringError, EvidenceGraphError) as e:
+        # The service's own refusal, including the evidence graph's refusal of an
+        # entity type it does not carry: a 4xx, with its own sentence rather than
+        # a generic one that blames the caller.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
-        logger.error("Failed to create blind session: %s", e)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Failed to create blind session: %s", e)
+        raise internal_failure(e) from e
 
 
 @router.get("/{session_id}", response_model=BlindSessionResponse)

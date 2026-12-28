@@ -360,6 +360,11 @@ export const NAV_V2: StudioToolGroup[] = [
     routes: [
       { href: "/garage", label: "Garage & Setup", desc: "Vehicle profiles and saved configurations" },
       { href: "/docs", label: "Docs", desc: "Guides, model assumptions and API reference" },
+      {
+        href: "/setup-reports",
+        label: "Setup reports",
+        desc: "A setup report for one car on one circuit, built from your own numbers",
+      },
       { href: "/pricing", label: "Pricing", desc: "Free, Pro and Team plans" },
     ],
   },

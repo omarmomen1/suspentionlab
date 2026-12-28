@@ -185,7 +185,7 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
       whyFailed: budget.message,
       whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
       whatCannotBeClaimed: "Any result from this run. The solver did not start.",
-      whatUserCanDoNext: "Signing in again will not add runs or time. Upgrade, or contact enterprise@suspensionlab.pro.",
+      whatUserCanDoNext: "Signing in again will not add runs or time. Upgrade, or contact omarmomen685@gmail.com.",
       code,
       requestId,
       rawDetails: detailText,

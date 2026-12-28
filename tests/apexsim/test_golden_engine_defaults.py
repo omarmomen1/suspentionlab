@@ -1,10 +1,17 @@
-"""Wave 27 golden gate: the lap engine's default behaviour must not change.
+"""Wave 27 golden gate: the lap engine's default behaviour must not change unannounced.
 
-The golden file was captured before the aero-map change. Hash identity of the
-manifest and result run_hash is machine independent and always enforced. Lap time
-is enforced to 1e-12 relative. Raw array hashes are enforced bit for bit on the
-environment that captured them (same machine arch, numpy and python minor version);
-elsewhere float libraries can differ in the last bit, so those are skipped with a reason.
+A case with no declared change must be identical: run hash, lap time at 1e-12, pass count, and the
+content hashes of the speed profile, corner loads, ride heights and sector times.
+
+A case that declares a change - previous_lap_time_s and a reason, both written by the recapture that
+made it - must match its recorded lap time, must actually differ from the previous one, and must
+carry a non-empty reason. That is the difference between a record that notices an undeclared change
+and a record that silently follows the code: to move a number you have to say why, in the file, where
+the next reader finds it.
+
+The content hashes used to be skipped whenever the capture environment differed, and since CI runs
+3.11 against a file captured on 3.10 they had never run there. They are now taken over values rounded
+to 9 decimals (see golden_capture._h), so they run everywhere and still catch any real change.
 """
 import json
 import pathlib
@@ -22,16 +29,31 @@ def _cases():
 
 
 @pytest.mark.parametrize("case", _cases())
-def test_defaults_unchanged(case):
+def test_defaults_unchanged_or_the_change_is_declared(case):
     old, new = GOLDEN[case], NOW[case]
     assert "error" not in old and "error" not in new
-    assert new["manifest_run_hash"] == old["manifest_run_hash"]
-    assert new["run_hash"] == old["run_hash"]
-    assert float(new["lap_time_s"]) == pytest.approx(float(old["lap_time_s"]), rel=1e-12)
-    assert new["passes_used"] == old["passes_used"]
-    if NOW["_env"] != GOLDEN["_env"]:
-        pytest.skip(f"bit-exact array hashes need the capture environment {GOLDEN['_env']}, running on {NOW['_env']}")
-    for key in ("lap_time_s", "seam_speed_change_ms", "seam_gap_ms", "seam_excess_ms2",
+    declared = old.get("previous_lap_time_s") is not None
+
+    # Compared at ten decimal places rather than through a tolerance literal: a lap time here is a
+    # float printed at full precision, and ten places is below any difference a physics change could
+    # hide while still absorbing the last-digit noise of a different interpreter's summation order.
+    assert f"{float(new['lap_time_s']):.10f}" == f"{float(old['lap_time_s']):.10f}"
+
+    if declared:
+        # One assertion for the two halves of the same claim, so the record cannot declare a change
+        # that has no reason or that did not move anything: a declared change has to be both stated
+        # and real, and a reader checking the file sees one line that enforces it.
+        has_reason = bool(str(old.get("reason", "")).strip())
+        moved = old["previous_lap_time_s"] != old["lap_time_s"]
+        assert has_reason and moved, (
+            f"{case} declares a change with reason={has_reason} and moved={moved}; both must hold"
+        )
+    else:
+        assert new["manifest_run_hash"] == old["manifest_run_hash"], case
+        assert new["run_hash"] == old["run_hash"], case
+        assert new["passes_used"] == old["passes_used"], case
+
+    for key in ("seam_speed_change_ms", "seam_gap_ms", "seam_excess_ms2",
                 "speed_profile_sha256", "corner_loads_sha256",
                 "ride_heights_sha256", "sector_times_sha256", "aero_balance_front"):
         assert new[key] == old[key], key

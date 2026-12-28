@@ -75,6 +75,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 
 import ModelValidity, { ValidityReport, resolveValidityTier } from "../../components/ModelValidity";
+import { evaluateFullCarValidity as evaluateFullCarValidityReport } from "../../lib/fullCarValidity";
 import Plot from "../../components/sim/Plot";
 import KPICard from "../../components/sim/KPICard";
 import PlotBox from "../../components/sim/PlotBox";
@@ -372,41 +373,17 @@ function FullCarDashboard() {
     };
   };
 
-  const evaluateFullCarValidity = (res: FullCarResults): ValidityReport => {
-    const maxRollDeg = res.phi ? Math.max(...res.phi.map(p => Math.abs(p * 180 / Math.PI))) : 0;
-    const maxPitchDeg = res.theta ? Math.max(...res.theta.map(t => Math.abs(t * 180 / Math.PI))) : 0;
-    const heaveAccel = res.rms_heave_accel ?? 0;
-    
-    const checks: ValidityReport["checks"] = [
-      {
-        label: "Roll Angle Domain (< 8°)",
-        status: maxRollDeg < 5 ? "pass" : maxRollDeg < 8 ? "warn" : "fail",
-        detail: `Peak roll = ${maxRollDeg.toFixed(2)}° (Linear multi-body suspension assumption)`,
-      },
-      {
-        label: "Pitch Angle Domain (< 6°)",
-        status: maxPitchDeg < 4 ? "pass" : maxPitchDeg < 6 ? "warn" : "fail",
-        detail: `Peak pitch = ${maxPitchDeg.toFixed(2)}° (Small-angle LTI kinematic validity)`,
-      },
-      {
-        label: "Heave Comfort (ISO 2631)",
-        status: heaveAccel < 0.5 ? "pass" : heaveAccel < 1.2 ? "warn" : "fail",
-        detail: `RMS Heave = ${heaveAccel.toFixed(3)} m/s²`,
-      },
-    ];
-
-    const passCount = checks.filter(c => c.status === "pass").length;
-    const warnCount = checks.filter(c => c.status === "warn").length;
-    const score = Math.round((passCount * 100 + warnCount * 50) / checks.length);
-    const band = score >= 80 ? "High" : score >= 50 ? "Medium" : "Low";
-
-    return {
-      score,
-      band,
-      summary: "7-DOF Full Car Multi-Body LTI State-Space Verification",
-      checks,
-    };
-  };
+  const evaluateFullCarValidity = (res: FullCarResults): ValidityReport =>
+    evaluateFullCarValidityReport({
+      // An absent channel is null, not zero: `res.phi ? ... : 0` used to report 0.00° of roll for a
+      // response that carried no roll at all, and 0.00° is a pass.
+      peakRollDeg: res.phi ? Math.max(...res.phi.map((p) => Math.abs((p * 180) / Math.PI))) : null,
+      peakPitchDeg: res.theta ? Math.max(...res.theta.map((t) => Math.abs((t * 180) / Math.PI))) : null,
+      rmsHeaveAccel:
+        typeof res.rms_heave_accel === "number" && Number.isFinite(res.rms_heave_accel)
+          ? res.rms_heave_accel
+          : null,
+    });
 
   const runSimulation = async () => {
     setIsRunning(true);

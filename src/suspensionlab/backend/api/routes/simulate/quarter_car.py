@@ -39,6 +39,9 @@ async def simulate(
                 payload=payload.model_dump(),
                 db=db,
                 team_id=getattr(user, "team_id", None),
+                # The principal itself, so trial governance can see who it is. A dict here read as
+                # None for every field and the check silently did nothing.
+                user=user,
             ),
         )
         if job_res.get("status") == "PENDING":

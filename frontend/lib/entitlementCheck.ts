@@ -115,13 +115,55 @@ export async function checkEntitlement(
  * Whether an entitlement outcome may open the session-expired modal. Only a real
  * session-expired answer, in a tab that held a session, with no deliberate sign-out in
  * flight. The signing-out check is what stops a logout's own 401s from opening it.
+ *
+ * Never on an auth route. The sign-in page already shows a credential form, so a modal
+ * that says "session expired, your work is still here" over the top of it both hides the
+ * thing the reader needs and claims work that does not exist there. Measured on the live
+ * build on 15 Dec: a browser with no session at all opened the modal on /auth/login.
  */
 export function shouldOpenExpiryModal(
   kind: EntitlementCheck["kind"],
   hadSession: boolean,
-  signingOut: boolean
+  signingOut: boolean,
+  pathname = ""
 ): boolean {
-  return kind === "session-expired" && hadSession && !signingOut;
+  if (kind !== "session-expired" || !hadSession || signingOut) return false;
+  return !isAuthRoute(pathname);
+}
+
+/** Is this one of the routes that already carries a sign-in form? */
+export function isAuthRoute(pathname: string): boolean {
+  return /^\/auth(\/|$)/.test(pathname || "");
+}
+
+/**
+ * What the re-auth modal says when the submit cannot go, or null when it can.
+ *
+ * The button used to return silently when the email box was empty, which is the box the
+ * reader has to fill themselves once the session is gone: the modal's own sentence said
+ * "re-enter your password", so the natural action produced nothing at all, with no error.
+ */
+export function reAuthSubmitError(email: string, password: string): string | null {
+  const hasEmail = Boolean((email || "").trim());
+  const hasPassword = Boolean(password);
+  if (hasEmail && hasPassword) return null;
+  if (!hasEmail && !hasPassword) return "Enter your email and your password to continue.";
+  if (!hasEmail) return "Enter your email as well as your password to continue.";
+  return "Enter your password to continue.";
+}
+
+/**
+ * Where to go after a successful re-auth, or null to stay put.
+ *
+ * Staying put is the point on a work page: the modal exists so unsaved inputs survive, and
+ * navigating would destroy the thing it promised to keep. On an auth route there is nothing
+ * to keep, so a signed-in reader left on /auth/login is just stuck on a form.
+ */
+export function reAuthSuccessTarget(pathname: string, search: string): string | null {
+  if (!isAuthRoute(pathname)) return null;
+  const requested = new URLSearchParams(search || "").get("redirect");
+  if (requested && requested.startsWith("/") && !requested.startsWith("//")) return requested;
+  return "/overview";
 }
 
 /**

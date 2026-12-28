@@ -11,7 +11,7 @@ Verifies:
   5. Zero Rolling Resistance produces 0.0 m/s delta (proves inactive in FWD baseline).
   6. Multi-factor contributor classification:
        powertrain: PRIMARY CONTRIBUTOR
-       aero drag: PRIMARY CONTRIBUTOR
+       aero drag: NOT SUPPORTED (attribution withdrawn 2026-12-14)
        road grade: PRIMARY CONTRIBUTOR
        rolling resistance: NOT SUPPORTED
   7. Prohibits attributing failure to a single cause.
@@ -89,6 +89,8 @@ def test_multi_contributor_governance(cf_data):
     """Verify contributor taxonomy has multiple primary contributors and does not blame a single cause."""
     classifications = cf_data["contributors_classification"]
     assert classifications["powertrain_drive_torque"]["classification"] == "PRIMARY CONTRIBUTOR"
-    assert classifications["aerodynamic_drag"]["classification"] == "PRIMARY CONTRIBUTOR"
+    # Withdrawn 2026-12-14: the drag force in this run is an assumed term with no citation and no test data
+    # behind it. See docs/phase3h_validation_status.md section 5.
+    assert classifications["aerodynamic_drag"]["classification"] == "NOT SUPPORTED"
     assert classifications["road_grade_gravity"]["classification"] == "PRIMARY CONTRIBUTOR"
     assert classifications["rolling_resistance"]["classification"] == "NOT SUPPORTED"

@@ -149,10 +149,25 @@ class Artifact:
 
     @property
     def why_unprovable(self) -> str:
-        """LICENSED, NO_PRODUCER, or "" when it could be generated from a clean clone."""
-        if self.exists or self.generatable:
-            return ""
-        return NO_PRODUCER if self.producer is None and self.kind != EXTERNAL_DATASET else LICENSED
+        """LICENSED, NO_PRODUCER, or "" when a clean clone could generate it.
+
+        A property of the repository, not of the checkout. `blocker` answers a different question -
+        can this be produced here and now - and it consults the licensed dataset's presence because
+        the fixture generator needs that answer to decide what to run. Asking it here made this
+        verdict depend on whether the dataset job had run: in that job every producer has run, so
+        every artifact was on disk and `generatable` was true for all of them, `why_unprovable` was
+        "" for all of them, and the ledger test then failed on the first declared artifact it met
+        (96 of them, measured on master at fc1958df with the dataset present). Presence is not
+        provenance, so neither the file being here nor the dataset being here is consulted.
+        """
+        if self.kind == EXTERNAL_DATASET:
+            return LICENSED
+        if self.producer is None:
+            return NO_PRODUCER
+        text = (ROOT / self.producer).read_text(encoding="utf-8", errors="ignore")
+        if "data/external" in text or "stanford_vw_golf" in text:
+            return LICENSED
+        return ""
 
     @property
     def generatable(self) -> bool:

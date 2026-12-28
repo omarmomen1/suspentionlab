@@ -61,7 +61,10 @@ export const BACKEND_STATE_COPY: Record<BackendState, string> = {
   // (core/compute_governance.py monthly_usage_key), but the customer-facing copy
   // does not assert a quota window until the product decision names one.
   quota: "This account has no solve runs left. Values shown are from the last run, not a new one.",
-  unavailable: "Engineering services unavailable. Displaying unvalidated telemetry states.",
+  // This sentence used to promise "unvalidated telemetry states" and then each card displayed
+  // the sentence itself, so the page promised a state it never showed. Say the one true thing:
+  // the services did not answer, so nothing here is shown.
+  unavailable: "Engineering services did not answer, so nothing on this page is shown.",
 };
 
 export function backendStateCopy(state: BackendState): string {

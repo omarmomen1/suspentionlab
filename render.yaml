@@ -40,8 +40,14 @@ services:
         value: "true"
       - key: NEXT_PUBLIC_GUMROAD_PRO_URL
         value: "https://suspendlab.gumroad.com/l/suspensionlab-pro"
+      # The per-seat Team Pass, which is what the pricing page sells: $499 per seat
+      # per year. This pointed at suspensionlab-team, the Race Team & FSAE Pass where
+      # one purchase carries ten seats, so the team button sold ten seats for one
+      # seat's price. The dashboard may hold its own copy of this variable; the
+      # frontend resolver (frontend/lib/gumroadLinks.ts) refuses any value that is not
+      # a per-seat team product, so the button fails closed to /pricing either way.
       - key: NEXT_PUBLIC_GUMROAD_TEAM_URL
-        value: "https://suspendlab.gumroad.com/l/suspensionlab-team"
+        value: "https://suspendlab.gumroad.com/l/suspensionlab-team-pass"
       # Read when the build evaluates the next.config rewrites. Set it before the
       # first deploy, and redeploy after changing it. No trailing slash.
       - key: BACKEND_URL

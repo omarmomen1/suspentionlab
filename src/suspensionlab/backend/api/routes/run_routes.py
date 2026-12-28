@@ -132,6 +132,9 @@ async def list_runs(
                 "track_ref": r.track_ref,
                 "created_at": r.created_at.isoformat() if r.created_at else None,
                 "result_hash": r.result_hash[:12],
+                # The solve time this run recorded, in seconds. Nullable, and null is the answer for
+                # most runs: a card that prints a default here is printing a number nobody measured.
+                "compute_seconds": r.compute_seconds,
             }
             for r in runs
         ],

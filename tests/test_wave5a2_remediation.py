@@ -323,7 +323,11 @@ def test_dynamic_lap_api_response_honesty():
     d2 = _result_to_dict(complete)
     assert d2["lap_completed"] is True
     assert d2["lap_time_s"] == 87.1
-    assert d2["solver_converged"] is True
+    # Completion is not convergence. The transient solver computes no convergence measure, so the
+    # served flag is None and the basis says why, rather than echoing the result's own
+    # solver_converged = bool(lap_completed) back to a reader as a verdict.
+    assert d2["solver_converged"] is None
+    assert "computes no convergence measure" in d2["verdict_basis"]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

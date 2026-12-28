@@ -73,6 +73,9 @@ export default function RegisterPage() {
   // Only for refusals that belong to no single box: a taken email, a rate limit, a
   // dropped connection. Pointing a banner at a field would blame the wrong box.
   const [formError, setFormError] = useState<string | null>(null);
+  // The account exists and the page is leaving. Without this the form looked untouched for as
+  // long as anything downstream took, and a second press was the obvious next move.
+  const [created, setCreated] = useState(false);
 
   const nameRef     = useRef<HTMLInputElement>(null);
   const emailRef    = useRef<HTMLInputElement>(null);
@@ -115,6 +118,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await register(email.trim(), password, name.trim());
+      setCreated(true);
       router.push("/onboarding");
     } catch (err) {
       const fields = registerFieldErrorsFrom(err);
@@ -131,7 +135,18 @@ export default function RegisterPage() {
 
   return (
     <div className="bg-[#111113] border border-[#252525] rounded-2xl p-8 shadow-2xl">
-      <h1 className="text-xl font-bold text-white mb-6 text-center">Create your account</h1>
+      <h1 className="text-xl font-bold text-white mb-2 text-center">Create your account</h1>
+      {/* What a new account actually gets, before the person has to ask. Both numbers are the
+          server's own defaults: DEFAULT_TRIAL_DAYS and DEFAULT_SIMULATION_LIMIT in
+          src/suspensionlab/backend/services/trial_service.py. */}
+      <p data-testid="register-trial-note" className="text-xs text-zinc-400 text-center mb-6 leading-relaxed">
+        Every new account starts with a 7-day trial and 50 solver runs. No card needed.
+      </p>
+      {created && (
+        <p role="status" data-testid="register-created" className="text-xs text-signal text-center mb-4">
+          Account created. Taking you to onboarding.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
@@ -239,7 +254,7 @@ export default function RegisterPage() {
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || created}
           className="w-full py-2.5 bg-signal text-carbon border border-signal text-sm font-bold rounded-xl
             hover:bg-[#d6f56e] transition-colors
             disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"

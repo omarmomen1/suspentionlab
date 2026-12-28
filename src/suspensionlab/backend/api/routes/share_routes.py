@@ -37,6 +37,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.config import settings
+from suspensionlab.backend.core.share_provenance import share_message
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.shared_report import SharedReport
@@ -128,42 +129,12 @@ class ReportResponse(BaseModel):
 
 
 def _share_message(provenance: str) -> str:
-    """The sentence the caller reads about what they just shared. Three states, not two.
+    """The sentence the caller reads about what they just shared.
 
-    The two-branch version put every non-verified share in the client-asserted branch, so a run
-    the server executed itself, whose only defect was a missing artifact hash, told the caller
-    its contents came from the client.
+    The sentences live in one map in core.share_provenance, shared with the report route, so the
+    two surfaces cannot drift into telling the same share two different things.
     """
-    if provenance == "verified":
-        return "Report shared with hash-sealed engine provenance."
-    if provenance == "unverified_no_artifact":
-        return (
-            "Report shared from a run this server executed, but without a hash seal: no "
-            "artifact hash is on record for it, so the file's integrity is not provable from "
-            "this link. The contents are not client-supplied."
-        )
-    if provenance == "unverified_legacy_params":
-        return (
-            "Report shared from a run this server executed, but this record predates the report "
-            "hash covering its own parameters. Its parameters cannot be checked against it, so "
-            "the link carries no provable seal. Nothing here says the contents changed."
-        )
-    if provenance == "unverified_legacy_result":
-        return (
-            "Report shared from a run this server executed, but this record predates the report "
-            "hash covering its own results. Its results cannot be checked against it, so the "
-            "link carries no provable seal. Nothing here says the contents changed."
-        )
-    if provenance == "unverified_legacy_payload":
-        return (
-            "Report shared from a run this server executed, but this record predates the report "
-            "hash covering its own parameters and results. Neither can be checked against it, so "
-            "the link carries no provable seal. Nothing here says the contents changed."
-        )
-    return (
-        "Report shared. Note: contents were supplied by the client and are labelled "
-        "'client-asserted' — they are NOT verified engine output."
-    )
+    return share_message(provenance)
 
 
 @router.post("/share", response_model=ShareResponse)
@@ -296,7 +267,7 @@ async def create_shared_report(
     # Both used to keep provenance "verified" and receive an HMAC over params and result while
     # the artifact the reader is told is "provably unchanged" had no hash at all. The rule lives
     # in one helper so the create response, the read response and the public page agree.
-    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+    from suspensionlab.backend.core.share_provenance import reported_input_hash, reported_share_provenance
 
     provenance = reported_share_provenance(provenance, artifact_hash)
 
@@ -450,7 +421,7 @@ async def get_shared_report(
     # The stored column can still say "verified" for a share with no artifact hash, written
     # before the rule above existed. Report what the row can actually back rather than what it
     # was labelled, and log it so the count of such rows is visible without a migration.
-    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+    from suspensionlab.backend.core.share_provenance import reported_input_hash, reported_share_provenance
 
     reported_provenance = reported_share_provenance(report.provenance, report.artifact_hash)
     if not tamper_detected and (legacy_params_column or legacy_result_column):
@@ -527,7 +498,9 @@ async def get_shared_report(
             physics_version=report.physics_version,
             params_hash=report.params_hash,
             result_hash=report.result_hash,
-            input_hash=report.input_hash,
+            # A fingerprint taken over an empty object describes nothing. Rows already stored
+            # carry one, so it is recognised here rather than rewritten there.
+            input_hash=reported_input_hash(report.input_hash),
             artifact_hash=report.artifact_hash,
             approval_status=report.status,
             approved_by_email=None,  # PII redacted on unauthenticated public share links

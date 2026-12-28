@@ -70,6 +70,14 @@ def main() -> int:
     lat = np.asarray(res.lat_g, float)[idx]
     regime = [res.bottleneck_regime[i] if i < len(res.bottleneck_regime) else "POWER" for i in idx]
 
+    # The solver's own minimum, and the sampling that used to hide it. The curve below is drawn from a
+    # stride of the profile, so the slowest node it contains is not the slowest the solver found: at a
+    # 180-node stride on this circuit the nodes bottom out 4.8 km/h above the true minimum. A reader who
+    # takes the slowest point of the drawn curve as the car's minimum would be reading the sampling, so
+    # the artifact says both numbers and which one is which.
+    full_speed_kph = np.asarray(res.speed_profile, float) * 3.6
+    full_s_m = np.asarray(res.track_s_m, float)
+    argmin = int(np.argmin(full_speed_kph))
     payload = {
         "schema_version": 1,
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -90,6 +98,14 @@ def main() -> int:
         "peak_long_g": res.peak_long_g,
         "sector_times_s": res.sector_times_s,
         "min_bumpstop_margin_m": res.min_bumpstop_margin_m,
+        "min_speed_kph": round(float(full_speed_kph[argmin]), 3),
+        "min_speed_s_m": round(float(full_s_m[argmin]), 1),
+        "nodes_are_a_sample": True,
+        "node_stride_m": round(float(s[1] - s[0]), 2) if len(s) > 1 else None,
+        "nodes_note": (
+            "nodes.speed_kph is the solver's profile sampled every node_stride_m; its slowest point is a "
+            "sample and can be faster than the run's minimum. min_speed_kph is the solver's own minimum."
+        ),
         "nodes": {
             "s_m": [round(float(x), 1) for x in s],
             "speed_kph": [round(float(x), 2) for x in v],

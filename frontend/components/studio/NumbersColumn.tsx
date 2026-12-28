@@ -6,11 +6,19 @@ export interface NumbersRow {
   label: string;
   value: string;
   unit?: string;
+  /** Where the number came from, when the label alone does not say. Shown under the value. */
+  note?: string;
 }
 
 export interface NumbersColumnProps {
   rows: NumbersRow[];
   title?: string;
+  /**
+   * One line saying what the rows below are worth, for a page whose run did not finish cleanly.
+   * Rendered inside the card, above the rows, so the caveat travels with the numbers rather than
+   * living in a banner the reader may have scrolled past.
+   */
+  note?: ReactNode;
   /** Everything else the page can be given: presets, uploads, hardpoints. Revealed, never removed. */
   allInputs?: ReactNode;
   allInputsLabel?: string;
@@ -29,6 +37,7 @@ export interface NumbersColumnProps {
 export default function NumbersColumn({
   rows,
   title = "Numbers",
+  note,
   allInputs,
   allInputsLabel = "All inputs",
   allInputsHint = "Presets, tire file, hardpoints and overrides for this run.",
@@ -40,14 +49,25 @@ export default function NumbersColumn({
         <header className="border-b border-hairline px-3 py-2">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{title}</h2>
         </header>
+        {note ? (
+          <p
+            data-testid="studio-numbers-note"
+            className="border-b border-hairline bg-carbon px-3 py-2 font-mono text-xs leading-relaxed text-zinc-300"
+          >
+            {note}
+          </p>
+        ) : null}
         <dl className="divide-y divide-white/5">
           {rows.map((r) => (
-            <div key={r.label} className="flex items-baseline justify-between gap-2 px-3 py-1.5">
-              <dt className="text-xs text-gray-400">{r.label}</dt>
-              <dd className="font-mono text-xs tabular-nums text-gray-100">
-                {r.value}
-                {r.unit ? <span className="ml-1 text-gray-500">{r.unit}</span> : null}
-              </dd>
+            <div key={r.label} className="px-3 py-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-xs text-gray-400">{r.label}</dt>
+                <dd className="font-mono text-xs tabular-nums text-gray-100">
+                  {r.value}
+                  {r.unit ? <span className="ml-1 text-gray-500">{r.unit}</span> : null}
+                </dd>
+              </div>
+              {r.note ? <p className="mt-0.5 text-xs leading-snug text-gray-500">{r.note}</p> : null}
             </div>
           ))}
         </dl>

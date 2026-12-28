@@ -24,6 +24,37 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
+
+#: The two refusals a quota-gated solver route can answer, declared so a client can tell them
+#: apart. They need opposite handling: 402 is terminal until the plan is upgraded or credits are
+#: bought, while 429 is the per-account inline concurrency cap - another run of this account's is
+#: still in flight - and is transient, safe to retry once that one finishes. It is not a
+#: rate-limit window and retrying it immediately will not succeed.
+_QUOTA_RESPONSES = {
+    402: {
+        "description": (
+            "Monthly simulation quota reached. Terminal until the plan is upgraded or simulation "
+            "credits are bought; the body names the count and the cap."
+        )
+    },
+    429: {
+        "description": (
+            "Per-account inline concurrency cap: another run from this account is still in "
+            "flight. Transient - retry once it finishes. Not a rate-limit window."
+        )
+    },
+    403: {
+        "description": (
+            "The account behind the request could not be identified, so the concurrency lease "
+            "could not be taken and no run was started. Nothing was charged. Permanent for this "
+            "principal, not a retryable condition."
+        )
+    },
+}
+from suspensionlab.backend.core.compute_governance import (
+    record_simulation_usage,
+    simulation_quota_admission,
+)
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_plan, verify_api_key, UserContext
 from suspensionlab.backend.core.compute_timeout import run_with_timeout
@@ -239,8 +270,37 @@ class VehicleInput(BaseModel):
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
+_COUPLING_REFUSAL = (
+    "use_coupling is not available: the coupled iteration needs a vehicle whose aero map is "
+    "verified against ride height, and no profile this API can express declares one. Every "
+    "vehicle here is built from one static cl_base/cd_base pair, so coupling would apply a "
+    "race-car aero map to the vehicle that was sent. Omit use_coupling, or supply a measured "
+    "ride-height aero map through a profile that declares it."
+)
+
+
+def _refuse_coupled_iteration(use_coupling: Any) -> None:
+    """Fail closed on the coupled iteration, wherever the request expresses it.
+
+    Two paths reach the solver: routes that parse a `VehicleInput` (through `_build_vehicle`) and
+    `/lap-sim/simulate`, which hands a plain dict to the QSS solver. A guard on one of them is not
+    a guard, so both call this.
+    """
+    if use_coupling:
+        raise HTTPException(422, _COUPLING_REFUSAL)
+
+
 def _build_vehicle(vehicle_input: Optional[VehicleInput]) -> LapSimVehicle:
     """Construct a LapSimVehicle from API input overrides."""
+    # Fail closed on the coupled iteration. It evaluates a ride-height-dependent aero map, and no
+    # vehicle this API can express owns one: every profile here is a single static cl_base/cd_base
+    # pair, so turning coupling on applies a race-car aero map (the AeroMap default is cl 2.20 /
+    # cd 0.90 over 1.60 m2) to whatever vehicle was sent. The frontend never sets this flag, so
+    # refusing it costs no product surface; a direct API caller can, and a client-side default is
+    # not a guard.
+    if vehicle_input is not None:
+        _refuse_coupled_iteration(vehicle_input.use_coupling)
+
     mp = MassProperties()
     ae = AeroMap()
     pt = PowertrainModel()
@@ -370,6 +430,35 @@ def _as_list(values):
     return tolist() if callable(tolist) else list(values or [])
 
 
+TRANSIENT_SOLVER_MODES = ("DYNAMIC_TRANSIENT_14DOF",)
+
+
+def _is_transient_solver(result: Any) -> bool:
+    """True for a result from the transient integrator, which computes no convergence measure."""
+    mode = getattr(result, "solver_mode", None)
+    if isinstance(mode, str) and mode in TRANSIENT_SOLVER_MODES:
+        return True
+    return type(result).__name__ == "DynamicLapResult"
+
+
+def _served_convergence_flag(result: Any) -> Optional[bool]:
+    """The convergence verdict the wire carries: None where the solver computed none."""
+    if _is_transient_solver(result):
+        return None
+    return getattr(result, "solver_converged", None)
+
+
+def _served_verdict_basis(result: Any) -> Optional[str]:
+    """What the verdict was measured on, or why there is none."""
+    if _is_transient_solver(result):
+        return (
+            "This solver integrates a transient lap and computes no convergence measure, so it reports "
+            "no convergence verdict. Completion is not convergence: the run either reached the end of "
+            "the lap or it stopped, and lap_completed says which."
+        )
+    return getattr(result, "verdict_basis", None)
+
+
 def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) -> Dict:
     """Serialise LapSimResult to JSON-safe dict."""
     # Dynamic 14-DOF results carry their own honest serialiser: always expose
@@ -378,12 +467,20 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
     from suspensionlab.physics.dynamic_lap_sim import DynamicLapResult
     if isinstance(result, DynamicLapResult):
         d = result.to_dict()
+        # Completion is not convergence. The transient solver computes no convergence measure and its
+        # to_dict carries solver_converged = bool(lap_completed), which states one that was never
+        # measured; the wire says None for a completed run and False for one that stopped, and the
+        # basis says which of the two it is. The assignment itself is a frozen-file change and waits
+        # for a re-certification batch - this is the served claim, which is what a reader acts on.
+        d["solver_converged"] = None if result.lap_completed else False
+        d["verdict_basis"] = _served_verdict_basis(result)
         # The frozen solver does not measure sectors: dynamic_lap_sim.py sets
         # sec_times = [total_time / n_sec] * n_sec, so these values are the lap
         # divided into equal parts and echoed back. A fabricated split must not
         # reach a consumer under the name "sector times".
         d.pop("sector_times_s", None)
         d.pop("sector_times", None)
+        d["lap_is_cyclic"] = bool(result.solver_converged and result.lap_completed)
         if not result.lap_completed:
             d["solver_converged"] = False
             d["lap_time_s"] = None
@@ -415,6 +512,9 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
             "closure_residual_ms": getattr(result, "closure_residual_ms", None),
             "cyclic_passes_used": getattr(result, "cyclic_passes_used", 0),
             "cyclic_tolerance_ms": getattr(result, "cyclic_tolerance_ms", None),
+            # Machine-readable, so a consumer does not have to parse a sentence to know the numbers
+            # describe a run that is not a cyclic lap.
+            "lap_is_cyclic": False,
             "lap_time_s": None,
             "total_time_s": None,
             "max_speed_kmh": result.max_speed_kmh,
@@ -489,7 +589,20 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
             "ggv_type":           getattr(result, "ggv_type", "INTERPOLATED_PRE_COMPUTED"),
         },
         # Diagnostics and transparency metadata
-        "solver_converged":    getattr(result, "solver_converged", None),
+        # The transient 14-DOF solver computes no convergence measure: it integrates a lap and either
+        # reaches the end or stops. Its result carries solver_converged = bool(lap_completed), which
+        # states a convergence nothing measured. The wire therefore says None and the basis says why.
+        # The assignment itself lives in a frozen physics file and waits for a re-certification batch;
+        # this is the served claim, which is the one a reader acts on.
+        "solver_converged":    _served_convergence_flag(result),
+        "verdict_basis":       _served_verdict_basis(result),
+        # True only when the run both completed and closed. The numbers are still reported either way;
+        # this flag says whether they describe a cyclic lap. None for the transient solver for the same
+        # reason solver_converged is None there: it computes no convergence, so it cannot say the lap
+        # closed, and a derived True would restate the claim this change removes. Consumers read null
+        # as "not claimed", which is what the lap-sim note already does.
+        "lap_is_cyclic":       (None if _is_transient_solver(result)
+                                else bool(result.solver_converged and getattr(result, "lap_completed", True))),
         "solver_warnings":     result.solver_warnings,
         # What the verdict was measured on. A converged run reports the residual it reached; an open
         # circuit reports None because no cyclic closure is required.
@@ -674,6 +787,13 @@ async def simulate_lap_endpoint(
       - Telemetry CSV / data: [{time_s, speed_ms, lat_g}]
       - Vehicle & Suspension parameters
     """
+    # Refused before any track or vehicle work: /simulate hands the vehicle to the solver as a
+    # plain dict, so it never passes through _build_vehicle and needs the same refusal here.
+    _refuse_coupled_iteration(request_data.get("use_coupling"))
+    _vehicle_payload = request_data.get("vehicle")
+    if isinstance(_vehicle_payload, dict):
+        _refuse_coupled_iteration(_vehicle_payload.get("use_coupling"))
+
     # 1. Track resolution
     mode_arg = str(request_data.get("mode", "")).lower().strip()
     track_arg = request_data.get("track", "spa")
@@ -947,13 +1067,20 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     return payload
 
 
-@router.post("/lapsim/run")
-@router.post("/lap-sim/run")
-@router.post("/run")
+@router.post("/lapsim/run", responses=_QUOTA_RESPONSES)
+@router.post("/lap-sim/run", responses=_QUOTA_RESPONSES)
+@router.post("/run", responses=_QUOTA_RESPONSES)
 async def run_lap_sim(
     request_data: Dict[str, Any],
     user=Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
+    # The monthly quota, checked as a dependency so it refuses before the body is parsed and
+    # before any solver work, and charged only once an answer exists. This route carried only a
+    # trial check, so an account at its cap kept solving here while /lap-sim/simulate refused it,
+    # and nothing on this path advanced the monthly counter at all. The check and the charge are
+    # separate calls on purpose: a 422 on a malformed body or a 500 from the solver must cost
+    # nothing, which is the rule #572 set for the synchronous routes.
+    _quota: Any = Depends(simulation_quota_admission),
 ):
     """Run a QSS lap synchronously, or submit a 14-DOF lap as a polled job.
 
@@ -961,6 +1088,18 @@ async def run_lap_sim(
     own proxy cuts a held-open request at 30 s, so that path is a job: the request
     answers 202 with a run id and the page polls GET /lapsim/runs/{run_id}.
     Send "async_run": false to keep the old synchronous answer.
+
+    Refusals, in the order they can arrive:
+
+    * 402 - the month's allowance is spent. Terminal until the plan is upgraded or
+      simulation credits are bought. Checked before the body is parsed, so a bad
+      request at the cap answers 402 rather than a validation error.
+    * 429 - the per-account inline concurrency cap: another run from this account
+      is still in flight. Transient, safe to retry once it finishes, and not a
+      rate-limit window.
+    * 400/422 - the input itself is wrong. A rejected request is not charged: the
+      run is recorded only once an answer exists, so a mistyped payload costs
+      nothing.
     """
     trial_charge = None
     trial_user = None
@@ -1021,6 +1160,7 @@ async def run_lap_sim(
             raise HTTPException(429, str(busy))
         # Admitted, so now it is billed. One execution, once.
         await charge_admitted_run()
+        await record_simulation_usage(db, str(user.user_id))
         return JSONResponse(
             status_code=202,
             content={
@@ -1034,18 +1174,23 @@ async def run_lap_sim(
     # before the solver runs, exactly as it was before the charge order changed.
     await charge_admitted_run()
 
+    dynamic_payload = None
     try:
         if dynamic:
-            return await loop.run_in_executor(None, _solve_dynamic_lap_payload, request_data)
-        segments = _extract_track_segments(request_data)
-        v_input = None
-        if "vehicle" in request_data:
-            try:
-                v_input = VehicleInput(**request_data["vehicle"])
-            except Exception as e:
-                raise HTTPException(422, f"Invalid vehicle parameters: {e}")
-        vehicle = _build_vehicle(v_input)
-        result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
+            dynamic_payload = await loop.run_in_executor(
+                None, _solve_dynamic_lap_payload, request_data
+            )
+            segments = None
+        else:
+            segments = _extract_track_segments(request_data)
+            v_input = None
+            if "vehicle" in request_data:
+                try:
+                    v_input = VehicleInput(**request_data["vehicle"])
+                except Exception as e:
+                    raise HTTPException(422, f"Invalid vehicle parameters: {e}")
+            vehicle = _build_vehicle(v_input)
+            result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
     except HTTPException:
         raise
     except ValueError as e:
@@ -1054,7 +1199,9 @@ async def run_lap_sim(
         logger.error(f"Lap simulation failed: {e}")
         raise HTTPException(500, "Simulation failed due to numerical convergence or invalid input parameters.")
 
-    return _result_to_dict(result)
+    # The answer exists, so the run is charged. Nothing above this line spends a run.
+    await record_simulation_usage(db, str(user.user_id))
+    return dynamic_payload if dynamic else _result_to_dict(result)
 
 
 @router.get("/lapsim/runs/{run_id}")

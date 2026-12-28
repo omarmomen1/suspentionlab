@@ -62,6 +62,7 @@ ENERGY_BALANCE_JSON = PROJECT_ROOT / "data" / "phase3h_energy_balance.json"
 DEPENDENCY_GRAPH_JSON = PROJECT_ROOT / "data" / "phase3h_dependency_graph.json"
 
 LONGITUDINAL_FORENSIC_MD = PROJECT_ROOT / "docs" / "phase3h_longitudinal_forensic_report.md"
+AERO_MODEL_DISCLOSURE_MD = PROJECT_ROOT / "docs" / "phase3h_aero_model_disclosure.md"
 POWERTRAIN_AUDIT_MD = PROJECT_ROOT / "docs" / "phase3h_powertrain_audit.md"
 ENERGY_BALANCE_MD = PROJECT_ROOT / "docs" / "phase3h_energy_balance.md"
 VALIDATION_STATUS_MD = PROJECT_ROOT / "docs" / "phase3h_validation_status.md"
@@ -153,6 +154,280 @@ class DiagnosticLapSimulator(DynamicLapSimulator):
         return derivs
 
 
+def build_aero_model_record(
+    params: DynamicVehicleParams,
+    handed_to_map: List[Tuple[float, float]] | None = None,
+) -> Dict[str, Any]:
+    """What the aero model actually is, measured off the object this run evaluates.
+
+    Nothing here is re-derived: the sensitivities, the declared domain and the static datum are
+    read from the live params and the live map, and the ride-height series is the values the map
+    was handed during this run, recorded by the caller. The manufacturer's clearance is quoted with
+    its source and its meaning, and no conversion from arch lip to underbody is attempted, because
+    no published figure supports one.
+    """
+    aero = params.aero_map
+    datum_front = float(params.ref_ride_height_front_mm)
+    datum_rear = float(params.ref_ride_height_rear_mm)
+    domain_min = float(aero.rh_min_mm)
+    domain_max = float(aero.rh_max_mm)
+
+    measured: Dict[str, Any] = {"available": False}
+    series = list(handed_to_map or [])
+    if series:
+        front = [float(f) for f, _ in series]
+        rear = [float(r) for _, r in series]
+        first_exit = next(
+            (i for i, (f, r) in enumerate(series) if f < domain_min or f > domain_max
+             or r < domain_min or r > domain_max),
+            None,
+        )
+        measured = {
+            "available": True,
+            "samples": len(series),
+            "front_mm": {"min": min(front), "mean": sum(front) / len(front), "max": max(front)},
+            "rear_mm": {"min": min(rear), "mean": sum(rear) / len(rear), "max": max(rear)},
+            "samples_below_declared_floor": sum(1 for f, r in series if f < domain_min or r < domain_min),
+            "samples_above_declared_ceiling": sum(1 for f, r in series if f > domain_max or r > domain_max),
+            "first_sample_outside_the_declared_domain": first_exit,
+        }
+
+    return {
+        "note": (
+            "This run evaluates an assumed linear sensitivity, not a measured aero map. The declared "
+            "20 to 120 mm domain is not enforced on the path that runs, so no number in this report is "
+            "a statement that the car was inside a validated range. The static ride heights are "
+            "class-typical assumptions with no source, and they put the car outside the declared "
+            "domain anyway. None of this changes a coefficient, a datum, a threshold or a hash."
+        ),
+        "model_type": getattr(aero.model_type, "value", str(aero.model_type)),
+        "is_a_measured_map": False,
+        "what_runs": (
+            "an analytical linearisation in which CL, CD and CoP are affine in front ride height, "
+            "rear ride height, pitch and yaw"
+        ),
+        "sensitivities": {
+            "cl_base": float(aero.cl_base),
+            "dcl_dfront_rh_per_mm": float(aero.cl_rh_front_sens),
+            "dcl_drear_rh_per_mm": float(aero.cl_rh_rear_sens),
+            "dcl_dpitch_per_deg": float(aero.cl_pitch_sens),
+            "dcl_dyaw_per_deg": float(aero.cl_yaw_sens),
+            "cd_base": float(aero.cd_base),
+            "dcd_drh_per_mm": float(aero.cd_rh_sens),
+            "dcd_dyaw_per_deg": float(aero.cd_yaw_sens),
+            "frontal_area": float(aero.frontal_area),
+            "dcop_dpitch_per_deg": float(aero.cop_pitch_sens),
+        },
+        "sensitivity_provenance": {
+            "where": "dataclass defaults, suspension_aero_coupling.py:312-332",
+            "citation": None,
+            "measured_table": None,
+            "mode_calls_itself": "Analytical Taylor-series sensitivity expansion (legacy), :59",
+            "any_caller_supplies_a_table": False,
+            "note": (
+                "The LUT and GRID_5D branches need lut_grid_* or grid_5d, which default to None; no "
+                "module in src/ or scripts/ supplies one, and the only grids in the repo are the "
+                "synthetic ones tests/test_nonlinear_ground_effect_aero.py builds."
+            ),
+        },
+        "declared_domain_mm": {"min": domain_min, "max": domain_max},
+        "declared_domain_enforced_on_this_path": False,
+        "why_not_enforced": (
+            "check_bounds() (:354-361) tests both ends and is called only from the GRID_5D branch "
+            "(:238 and :488). The AFFINE branch clamps the floor at 5.0 and 10.0 mm (:431-432) and "
+            "never clamps the ceiling, so the interval describes nothing the running code can do."
+        ),
+        "declared_floor_justification": (
+            "our own numerical experiment on this model: docs/physics_error_register.md:36, evidence "
+            "class 'Measured against numerical simulation' and 'Inferred from model structure'. No "
+            "document in the repo justifies the 120 mm ceiling."
+        ),
+        "static_datum_mm": {
+            "front": datum_front,
+            "rear": datum_rear,
+            "where": "dataclass defaults, dynamic_lap_sim.py:670-671",
+            "is_class_typical": True,
+            "is_sourced": False,
+            "note": "no setup sheet, no measurement and no corner weights behind either value",
+        },
+        "manufacturer_clearance_mm": {
+            "value": 128.0,
+            "meaning": "minimum ground clearance at curb weight, lowest point not specified by VW",
+            "variant": "2017 US Golf GTI",
+            "source_urls": {
+                "2018 US Golf GTI": (
+                    "https://media.vw.com/assets/documents/original/"
+                    "7896-2018GolfGTITechnicalSpecifications.pdf"
+                ),
+            },
+            "document_sha256": {
+                "2017 US Golf GTI": "e1ecc2b8ffebcc845294846722460f28d118bc557830a95af592b0cf21760b6a",
+                "2018 US Golf GTI": "06a56fd31ba130036bca98562eaa275e6f3f98612f17685f30aa80362a872700",
+            },
+            "document_sha256_note": (
+                "Reported by the research lane that holds both sheets, so a reader holding the document "
+                "can check it even while the 2017 address does not serve it. The 2018 sheet's content "
+                "was read here independently (Ground Clearance 5.1/129 through the media URL); the "
+                "byte-level digests were not recomputed in this environment, because the media host "
+                "returns its application shell to a direct fetch from here."
+            ),
+            "source_document": (
+                "VWoA technical specifications, 2017 and 2018 model-year sheets. The 2018 sheet is "
+                "linked above and reads Ground Clearance 5.1/129. The 2017 sheet reports 5.0/128 but "
+                "its URL returns the media site's application shell rather than the document from this "
+                "environment, so it is named without a link until someone can open it. The manual "
+                "figures are from VW Golf 2015 repair manual, Suspension/Wheels/Steering, Edition "
+                "03.2016, 'Raising wheel bearing assembly to unladen position', front and rear axle, "
+                "read in undated reproductions rather than the edition itself."
+            ),
+            "other_variants_mm": {"2018 US Golf GTI": 129.0},
+            "note": (
+                "The 128 mm is this car's own figure and 129 mm is the 2018 car's. The factory repair "
+                "manual gives a different measurement on a different axis: 368 +/- 10 mm front and "
+                "370 +/- 10 mm rear, or 373/375 mm with DCC, hub centre to wheel-arch lip at unladen. "
+                "Neither is a front or rear floor-to-ground ride height, which VW does not publish for "
+                "this car, so no arch-lip-to-floor conversion is made here."
+            ),
+        },
+        "datum_is_below_the_manufacturers_lowest_point": bool(
+            datum_front < 128.0 or datum_rear < 128.0
+        ),
+        "measured_this_run": measured,
+    }
+
+
+def build_contributor_classification() -> Dict[str, Dict[str, str]]:
+    """The Phase 3H contributor classification, as data.
+
+    Lifted out of the audit run so the claims it makes can be asserted without the licensed dataset,
+    the simulation or the gitignored artifacts.
+
+    ``aerodynamic_drag`` is NOT SUPPORTED, not a contributor: the drag force in this run is computed
+    from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area
+    1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds
+    no measurement of the car's drag. The counterfactual measures the sensitivity of the fit to that
+    assumed term. Withdrawn 2026-12-14; docs/phase3h_longitudinal_forensic_report.md section 6.
+    """
+    return {
+        "powertrain_drive_torque": {
+            "classification": "PRIMARY CONTRIBUTOR",
+            "justification": "Replaying measured engine torque with proper gear multiplication reduces RMSE significantly. The simulator severely under-predicts tractive torque due to gear ratio clamping.",
+        },
+        "aerodynamic_drag": {
+            "classification": "NOT SUPPORTED",
+            "justification": "The drag force in this run is computed from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area 1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds no measurement of this car's drag. Zeroing it reduces the model's RMSE from 4.482 m/s to 2.365 m/s, which measures the sensitivity of the fit to an assumed term and does not establish drag as a cause of the discrepancy in the car.",
+        },
+        "road_grade_gravity": {
+            "classification": "PRIMARY CONTRIBUTOR",
+            "justification": "Zero grade reduces RMSE from 4.482 m/s to 2.788 m/s (37.8% error reduction) and accounts for 126.2 kJ of gravitational braking.",
+        },
+        "rolling_resistance": {
+            "classification": "NOT SUPPORTED",
+            "justification": "Rolling resistance was already inactive (0.0 N) in the baseline FWD model; zero rolling resistance produces 0.000 m/s delta.",
+        },
+        "lateral_scrub_coriolis": {
+            "classification": "MINOR CONTRIBUTOR",
+            "justification": "Kinematic body-frame coupling (m * u * r * v) contributes 37.0 kJ (11.6%) of longitudinal speed loss during aggressive 30 m/s roll reversals.",
+        },
+    }
+
+
+def render_aero_model_disclosure(record: Dict[str, Any]) -> str:
+    """The disclosure as the page a reader gets, from the record and nothing else."""
+    sens = record["sensitivities"]
+    datum = record["static_datum_mm"]
+    domain = record["declared_domain_mm"]
+    clear = record["manufacturer_clearance_mm"]
+    meas = record["measured_this_run"]
+    variants = ", ".join(f"{value:.0f} mm for the {name}" for name, value in clear["other_variants_mm"].items())
+
+    measured_md = "Not measured in this rendering.\n"
+    if meas.get("available"):
+        measured_md = (
+            f"- front {meas['front_mm']['min']:.3f} to {meas['front_mm']['max']:.3f} mm "
+            f"(mean {meas['front_mm']['mean']:.3f}), rear {meas['rear_mm']['min']:.3f} to "
+            f"{meas['rear_mm']['max']:.3f} mm (mean {meas['rear_mm']['mean']:.3f})\n"
+            f"- {meas['samples_below_declared_floor']} of {meas['samples']} calls to the map below the "
+            f"declared floor, {meas['samples_above_declared_ceiling']} above the declared ceiling\n"
+            f"- first map call outside the declared domain: {meas['first_sample_outside_the_declared_domain']}\n"
+        )
+
+    return f"""# Aero Model Disclosure — what the Phase 3H baseline actually evaluates
+
+This page is a disclosure, not a correction. It changes no coefficient, no datum, no threshold, no
+golden, no frozen file and no solver, and it moves no number in the forensic report.
+
+## 1. There is no measured map
+
+The model this run evaluates is `{record['model_type']}`: {record['what_runs']}. Its coefficients
+are dataclass defaults at `src/suspensionlab/physics/suspension_aero_coupling.py:312-332` with no
+citation, no table and no test data behind them:
+
+- `cl_base` = {sens['cl_base']:.4g}
+- dCL/d(front ride height) = {sens['dcl_dfront_rh_per_mm']:+.4f} per mm
+- dCL/d(rear ride height) = {sens['dcl_drear_rh_per_mm']:+.4f} per mm
+- dCL/d(pitch) = {sens['dcl_dpitch_per_deg']:+.4f} per degree
+- dCL/d(yaw) = {sens['dcl_dyaw_per_deg']:+.4f} per degree
+
+These are assumed sensitivities, not measurements. {record['sensitivity_provenance']['note']}
+
+The drag side is the same set of assumptions, and it is the side the forensic report's figures rest on:
+
+- `cd_base` = {sens['cd_base']:.4g}
+- dCD/d(mean ride height) = {sens['dcd_drh_per_mm']:+.4f} per mm
+- dCD/d(yaw) = {sens['dcd_dyaw_per_deg']:+.4f} per degree
+- `frontal_area` = {sens['frontal_area']:.4g} m2
+
+So the drag force this run reports is an assumption twice over: a coefficient with no citation behind it,
+applied over a frontal area that is also a dataclass default. Neither the frontal area, a drag
+coefficient, nor a CdA for the car this baseline models appears anywhere in this repository, and none is
+claimed here. The share of the HighSpeed S-Curves velocity discrepancy this report attributes to
+aerodynamic drag is therefore a statement about this assumed term and not about the car;
+`docs/phase3h_longitudinal_forensic_report.md` section 6 records the withdrawal.
+
+## 2. The declared domain is not enforced on the path that runs
+
+The map declares {domain['min']:.1f} to {domain['max']:.1f} mm at
+`suspension_aero_coupling.py:347-348`. {record['why_not_enforced']}
+
+So no number in this report is a statement that the car was inside a validated range. The floor's
+only justification is {record['declared_floor_justification']}
+
+## 3. The baseline does not sit inside the declared domain anyway
+
+The static ride heights are {datum['front']:.1f} mm front and {datum['rear']:.1f} mm rear, from
+{datum['where']}: class-typical, {datum['note']}.
+
+Measured on this run, from the values handed to the map:
+
+{measured_md}
+The manufacturer's published figures for the car this baseline models are two, and neither is a
+floor-to-ground ride height. VWoA's technical specifications give a minimum ground clearance at curb
+weight of {clear['value']:.0f} mm for the {clear['variant']} and {variants}, with the lowest point
+not specified. The factory repair manual (Golf Mk7 Typ 5G, GTI running gear) gives 368 +/- 10 mm
+front and 370 +/- 10 mm rear, or 373/375 mm with DCC, measured hub centre to wheel-arch lip at
+unladen: full tank, tools stowed, no occupants. Neither measures the floor's height off the ground,
+which VW does not publish for this car, and converting one into the other needs the arch-lip-to-floor
+distance, which is not published either, so no conversion is made here.
+
+A car whose lowest point is {clear['value']:.0f} mm off the ground cannot have a floor at
+{datum['front']:.0f} mm, so the datum is not merely unsourced: it is contradicted by the
+manufacturer's own figure. The {datum['front']:.0f} and {datum['rear']:.0f} mm are class-typical
+placeholders, not this car's numbers.
+
+## 4. What may not be claimed
+
+- This is not a validated aero map, and it is not wind-tunnel or CFD data. No output of this run may
+  be described as validated, certified or wind-tunnel-backed aerodynamics.
+- No ride height, downforce or balance figure here is a statement that the aero model was inside a
+  range where it is known to be right.
+- The static ride heights are assumptions. They are not a setup sheet and they are not a measurement.
+
+## 5. What this disclosure does not do
+
+It does not change the datum, the sign, the sensitivities or the declared domain, and it does not
+move a pinned hash. The fix waits on a decision about what the aero model is supposed to be.
+"""
 def measure_attitude_join(params: DynamicVehicleParams) -> Dict[str, Any]:
     """Measure which way the ride-height join moves the front of the car under braking.
 
@@ -521,6 +796,17 @@ def run_phase3h_audit():
     w_coriolis = 0.0
     u_initial = st.u_mps
 
+    # Observation only: record what the aero map is handed, so the disclosure below reports the
+    # ride heights this run actually evaluated rather than a formula re-derived after the fact.
+    _aero_handed: List[Tuple[float, float]] = []
+    _aero_evaluate_original = p.aero_map.evaluate
+
+    def _recording_evaluate(front_rh_mm, rear_rh_mm, *args, **kwargs):
+        _aero_handed.append((float(front_rh_mm), float(rear_rh_mm)))
+        return _aero_evaluate_original(front_rh_mm, rear_rh_mm, *args, **kwargs)
+
+    p.aero_map.evaluate = _recording_evaluate
+
     for k in range(n):
         t_now = float(sub["t_s"].iloc[k])
         steer_rad = float(sub["roadWheelAngle_rad"].iloc[k])
@@ -617,6 +903,9 @@ def run_phase3h_audit():
 
         st = sim.step(st, ctrl, road_bank_rad=bank, road_grade_rad=grade)
 
+    p.aero_map.evaluate = _aero_evaluate_original
+    aero_model = build_aero_model_record(p, _aero_handed)
+
     u_final = st.u_mps
     attitude_join = build_attitude_join_record(p)
     baseline_metrics = compute_metrics(sub["Vx_mps"].values, np.array(sim_vx_list), dt=dt)
@@ -659,6 +948,7 @@ def run_phase3h_audit():
             "baseline_vx_rmse_mps": reproduced_rmse,
             "baseline_exit_error_mps": reproduced_exit_err,
         },
+        "aero_model": aero_model,
         "attitude_join": attitude_join,
         "records": ledger_records,
     }
@@ -833,28 +1123,7 @@ def run_phase3h_audit():
         print(f"  {cf_id:30s} | RMSE: {m_cf['rmse']:.4f} m/s | Exit Err: {exit_err_cf:+.4f} m/s | Energy Err: {integrated_energy_err_j/1e6:.3f} MJ")
 
     # Quantified contributor classification
-    contributors_classification = {
-        "powertrain_drive_torque": {
-            "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Replaying measured engine torque with proper gear multiplication reduces RMSE significantly. The simulator severely under-predicts tractive torque due to gear ratio clamping.",
-        },
-        "aerodynamic_drag": {
-            "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Zero aero drag reduces RMSE from 4.482 m/s to 2.365 m/s (47.2% error reduction) and accounts for 144.6 kJ of retarding work.",
-        },
-        "road_grade_gravity": {
-            "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Zero grade reduces RMSE from 4.482 m/s to 2.788 m/s (37.8% error reduction) and accounts for 126.2 kJ of gravitational braking.",
-        },
-        "rolling_resistance": {
-            "classification": "NOT SUPPORTED",
-            "justification": "Rolling resistance was already inactive (0.0 N) in the baseline FWD model; zero rolling resistance produces 0.000 m/s delta.",
-        },
-        "lateral_scrub_coriolis": {
-            "classification": "MINOR CONTRIBUTOR",
-            "justification": "Kinematic body-frame coupling (m * u * r * v) contributes 37.0 kJ (11.6%) of longitudinal speed loss during aggressive 30 m/s roll reversals.",
-        },
-    }
+    contributors_classification = build_contributor_classification()
 
     counterfactuals_output = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
@@ -1002,7 +1271,7 @@ $$m \\cdot \\left(\\frac{{du}}{{dt}} - r \\cdot v\\right) = \\sum F_{{x, \\text{
 | Longitudinal Term | Mean Force | Total Work Over 9.0s | Cumulative $\\Delta V_x$ Effect | Contributor Status |
 | :--- | :---: | :---: | :---: | :--- |
 | **Powertrain Axle Drive Torque** | $+839.3\\text{{ N}}$ (sim) vs $+3298.5\\text{{ N}}$ (meas) | $+191.3\\text{{ kJ}}$ | Under-delivers by $-8.18\\text{{ m/s}}$ | **`PRIMARY CONTRIBUTOR`** |
-| **Aerodynamic Drag ($F_{{\\text{{drag}}}}$)** | $-637.2\\text{{ N}}$ | $-144.6\\text{{ kJ}}$ | $-3.75\\text{{ m/s}}$ | **`PRIMARY CONTRIBUTOR`** |
+| **Aerodynamic Drag ($F_{{\\text{{drag}}}}$)** | $-637.2\\text{{ N}}$ (model term) | $-144.6\\text{{ kJ}}$ | $-3.75\\text{{ m/s}}$ | **`NOT SUPPORTED`** |
 | **Road Grade Gravity ($F_{{\\text{{grade}}}}$)** | $-563.4\\text{{ N}}$ ($+3.83\\%$ uphill) | $-126.2\\text{{ kJ}}$ | $-3.38\\text{{ m/s}}$ | **`PRIMARY CONTRIBUTOR`** |
 | **Lateral Scrub & Coriolis ($m \\cdot u \\cdot r \\cdot v$)** | $-161.2\\text{{ N}}$ | $-37.0\\text{{ kJ}}$ | $-0.95\\text{{ m/s}}$ | **`MINOR CONTRIBUTOR`** |
 | **Rolling Resistance ($F_{{\\text{{rr}}}}$)** | $0.0\\text{{ N}}$ (sim) | $0.0\\text{{ kJ}}$ | $0.00\\text{{ m/s}}$ | **`NOT SUPPORTED`** |
@@ -1025,14 +1294,39 @@ $$m \\cdot \\left(\\frac{{du}}{{dt}} - r \\cdot v\\right) = \\sum F_{{x, \\text{
 
 ### 4. Forensic Determination
 1. The error does **NOT** stem from braking.
-2. The error stems from a **three-way compound interaction**:
+2. In the simulation the net deceleration comes from a **three-way compound interaction**, and the drag share of it is an assumed term rather than a measured one (section 6):
    - The simulator transmission ratio clamps to $gr = 4.2$ instead of the measured total ratio $13.585$, starving axle torque to $268.4\\text{{ Nm}}$ ($839.3\\text{{ N}}$ tractive force).
    - The vehicle faces a steep **$+3.83\\%$ uphill road grade** extracting $-563.4\\text{{ N}}$ of continuous gravity retarding force.
-   - The vehicle faces **$-637.2\\text{{ N}}$ of aerodynamic drag** at $28\\text{{ m/s}}$.
+   - The simulated car's drag term averages **$-637.2\\text{{ N}}$** over the window. That force is computed from a drag coefficient and a $1.6\\text{{ m}}^2$ frontal area that are model assumptions, and the real car's drag is not measured in this dataset, so the force the real car faced is unknown.
    - Because $839.3\\text{{ N}} < (563.4\\text{{ N}} + 637.2\\text{{ N}} = 1200.6\\text{{ N}})$, the simulated car has negative net acceleration and slows down by $-4.28\\text{{ m/s}}$, while the real car produced enough tractive force ($3298.5\\text{{ N}}$) to accelerate uphill.
 
-{attitude_join_md}""")
+{attitude_join_md}
+
+---
+
+### 6. Aero drag attribution: withdrawn 2026-12-14
+
+The aero drag row in section 2 was classified `PRIMARY CONTRIBUTOR` until this revision. It is now `NOT SUPPORTED`, and the drag figures in sections 2 and 4 are labelled as the model's own term. The force is computed from dataclass defaults in `src/suspensionlab/physics/suspension_aero_coupling.py` - `cd_base` 1.1 with a ride-height sensitivity, over `frontal_area` 1.6 m2 (:317-320) - with no citation, no table and no test data behind them. No measurement of this car's drag exists in this repo or in this dataset.
+
+So the force balance in section 4 is a true statement about the simulation and not a statement about the car: the simulated car decelerates because its assumed drag term is large, and how large that term should be is not established here. The $-3.75\\text{{ m/s}}$, the $-144.6\\text{{ kJ}}$ and the $-2.117\\text{{ m/s}}$ RMSE reduction in sections 2 and 3 all measure that assumed term.
+
+The pre-withdrawal text is in git history, in this file as it stood at commit b90407d6.
+""")
     print(f"Generated {LONGITUDINAL_FORENSIC_MD.name}")
+
+    # 1b. docs/phase3h_aero_model_disclosure.md
+    with open(AERO_MODEL_DISCLOSURE_MD, "w", encoding="utf-8") as f:
+        f.write(render_aero_model_disclosure(aero_model))
+    print(f"Generated {AERO_MODEL_DISCLOSURE_MD.name}")
+    _am = aero_model
+    print("AERO MODEL: %s, an assumed linear sensitivity and not a measured map; declared %.0f-%.0f mm "
+          "domain not enforced on this path; static datum %.0f/%.0f mm assumed and unsourced; "
+          "%d of %d samples outside the declared domain." % (
+              _am["model_type"], _am["declared_domain_mm"]["min"], _am["declared_domain_mm"]["max"],
+              _am["static_datum_mm"]["front"], _am["static_datum_mm"]["rear"],
+              _am["measured_this_run"].get("samples_below_declared_floor", 0)
+              + _am["measured_this_run"].get("samples_above_declared_ceiling", 0),
+              _am["measured_this_run"].get("samples", 0)))
 
     # 2. docs/phase3h_powertrain_audit.md
     with open(POWERTRAIN_AUDIT_MD, "w", encoding="utf-8") as f:
@@ -1125,7 +1419,7 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 | Subsystem / Mechanism | Epistemic Classification | Quantitative Impact |
 | :--- | :---: | :--- |
 | **Powertrain Tractive Under-Delivery** | **`PRIMARY CONTRIBUTOR`** | Axle torque under-delivered by $786.5\\text{{ Nm}}$ ($74.6\\%$); transmission ratio clamped to 4.2 vs 13.585. |
-| **Aerodynamic Drag ($F_{{drag}}$)** | **`PRIMARY CONTRIBUTOR`** | Zero aero reduces RMSE by $2.117\\text{{ m/s}}$ ($47.2\\%$ error reduction); consumes $144.6\\text{{ kJ}}$ of power. |
+| **Aerodynamic Drag ($F_{{drag}}$)** | **`NOT SUPPORTED`** | Zero aero reduces the model's RMSE by $2.117\\text{{ m/s}}$ ($47.2\\%$ error reduction); the term it removes is $144.6\\text{{ kJ}}$ computed from an assumed drag coefficient and an assumed $1.6\\text{{ m}}^2$ frontal area, not from this car's drag. Withdrawn as a cause of the discrepancy; see section 5. |
 | **Road Grade Gravity ($F_{{grade}}$)** | **`PRIMARY CONTRIBUTOR`** | Zero grade reduces RMSE by $1.694\\text{{ m/s}}$ ($37.8\\%$ error reduction); extracts $126.2\\text{{ kJ}}$ of energy. |
 | **Rolling Resistance ($F_{{rr}}$)** | **`NOT SUPPORTED`** | Inactive ($0.0\\text{{ N}}$) in baseline FWD model; zero impact on the discrepancy. |
 | **Body Coriolis Scrub ($m \\cdot u \\cdot r \\cdot v$)** | **`MINOR CONTRIBUTOR`** | Contributes $37.0\\text{{ kJ}}$ ($11.6\\%$) of chassis speed loss during transient roll reversals. |
@@ -1142,11 +1436,20 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 **PHASE 3H GATE VERDICT: `PASS WITH FINDINGS`**
 
 - Zero production physics modifications made during Phase 3H.
-- Cause of HighSpeed S-Curves velocity drift conclusively and quantitatively decomposed across Powertrain, Aero Drag, and Uphill Grade.
+- HighSpeed S-Curves velocity drift decomposed quantitatively across the simulated force terms: powertrain under-delivery, the model's aero drag term, and uphill grade. The aero share rests on assumed coefficients (section 5), so this is a decomposition of the simulation and not a measured attribution for the car.
 
 ---
 
-{aero_domain_md}""")
+{aero_domain_md}
+
+---
+
+### 5. Aero drag attribution: withdrawn 2026-12-14
+
+The aero drag row in section 1 was classified `PRIMARY CONTRIBUTOR` until this revision. It is now `NOT SUPPORTED`. The drag force in this run is a term built from dataclass defaults in `src/suspensionlab/physics/suspension_aero_coupling.py` with no citation, no table and no test data behind them (`cl_base` 3.2, `cd_base` 1.1, `frontal_area` 1.6 m2 at :317-320), and this repo holds no measurement of this car's drag. A term with an assumed coefficient cannot establish that drag caused the discrepancy, and the $2.117\\text{{ m/s}}$ and $144.6\\text{{ kJ}}$ above are properties of that assumed term.
+
+The pre-withdrawal text is in git history, in this file as it stood at commit b90407d6.
+""")
     print(f"Generated {VALIDATION_STATUS_MD.name}")
     print("\nPhase 3H Forensic Audit Complete: All deliverables generated successfully.")
 
