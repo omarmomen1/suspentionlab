@@ -318,7 +318,13 @@ def test_b05_unilateral_tire_load_never_goes_negative(record):
     record(
         measured={"min_fz_deep_pothole_n": results[0.20], "min_fz_shallow_pothole_n": results[0.08]},
         tolerance={"min_fz_floor_n": 0.0},
-        reference="Unilateral contact: Fz >= 0, liftoff only when an axle reaches zero. Two pothole depths.",
+        reference=(
+            "Lowest normal load of either axle during the 80 mm dip at 20 m/s - the rear, which is "
+            "the lower of the two at both depths. The floor is zero: the check is that unilateral "
+            "contact never goes negative, and that the liftoff flag agrees with an axle actually "
+            "reaching zero. A lower figure is more load transfer over the same dip, not a worse "
+            "solver."
+        ),
     )
 
 
