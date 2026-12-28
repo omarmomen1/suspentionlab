@@ -38,7 +38,6 @@ from suspensionlab.backend.services.telemetry_correlation_service import (
 )
 
 SOLVE_SECONDS = 2.0
-MAX_CHEAP_SECONDS = 0.5
 
 FAKE_USER = SimpleNamespace(
     user_id=uuid.uuid4(),
@@ -139,12 +138,23 @@ async def test_a_refusal_raised_inside_the_pool_keeps_its_status():
 
 @pytest.mark.asyncio
 async def test_the_trial_simulate_route_does_not_block_a_cheap_request(monkeypatch):
-    """POST /trials/simulate solved inline, in the one route file the wrap did not reach.
+    """POST /trials/simulate solves on the compute pool, so the loop serves work while it runs.
 
     Called directly rather than over HTTP: the route's database session and rate limiter are not
     what this test measures, and neither is needed to see whether the solve holds the loop.
+
+    This used to time the event loop with a ticker task and assert the worst gap stayed under
+    a 0.5 s ceiling, which measured the runner's load as much as the architecture. It now
+    asserts the same structural claim as its sibling above, without a duration:
+
+      * the solve reports that it is running on a compute-pool thread; and
+      * the event loop takes a turn while the solve is still in flight - the served event is set
+        and the solve's completion flag is still unset when it does.
+
+    Either fails if `run_trial_simulation` is put back to solving inline.
     """
     from suspensionlab.backend.api.routes import trial_routes
+    from suspensionlab.backend.core.compute_governance import _on_pool_thread
 
     async def access_granted(*args, **kwargs):
         return SimpleNamespace(id=uuid.uuid4())
@@ -155,41 +165,50 @@ async def test_the_trial_simulate_route_does_not_block_a_cheap_request(monkeypat
     monkeypatch.setattr(trial_routes.TrialService, "assert_trial_access", staticmethod(access_granted))
     monkeypatch.setattr(trial_routes.TrialService, "record_trial_usage", staticmethod(usage_recorded))
 
+    started = threading.Event()
+    finished = threading.Event()
+    seen: dict[str, object] = {}
+
     def slow_solve(params, road_profile=None):
-        time.sleep(SOLVE_SECONDS)
+        seen["on_pool_thread"] = _on_pool_thread()
+        seen["thread"] = threading.current_thread().name
+        started.set()
+        try:
+            time.sleep(SOLVE_SECONDS)
+        finally:
+            finished.set()
         return {"peak_transmissibility": 1.0}
 
     monkeypatch.setattr(trial_routes, "evaluate_simulation_kpis", slow_solve)
 
     request = trial_routes.TrialSimulateRequest(params=None, road_profile={"profile_type": "step"})
 
-    worst = 0.0
-    stop = asyncio.Event()
-    # Measured from before the solve starts, not from the ticker's first turn: an inline solve
-    # blocks the loop before the ticker ever gets scheduled, and that first gap is the whole point.
-    started = time.perf_counter()
+    solve = asyncio.create_task(
+        trial_routes.run_trial_simulation(request, user=FAKE_USER, db=None)
+    )
 
-    async def ticker():
-        nonlocal worst
-        last = started
-        while True:
-            await asyncio.sleep(0.01)
-            now = time.perf_counter()
-            worst = max(worst, now - last)
-            last = now
-            if stop.is_set():
-                break
+    # A liveness bound, not a speed assertion: how long the pool takes to pick the job up is not
+    # what this test measures, so the wait is generous on purpose.
+    await asyncio.get_running_loop().run_in_executor(None, started.wait, 30.0)
+    assert started.is_set(), "the trial solve never started"
 
-    tick = asyncio.create_task(ticker())
-    result = await trial_routes.run_trial_simulation(request, user=FAKE_USER, db=None)
-    stop.set()
-    await tick
+    # One turn of the loop, taken while the solve is in flight. It can only be served if the solve
+    # is not holding the loop.
+    served = asyncio.Event()
+    asyncio.get_running_loop().call_soon(served.set)
+    await asyncio.wait_for(served.wait(), timeout=30.0)
+    served_while_solving = not finished.is_set()
+
+    result = await solve
 
     assert result["status"] == "COMPLETED", result
-    print(f"worst event-loop gap during a {SOLVE_SECONDS:.1f}s trial solve: {worst:.3f}s")
-    assert worst < MAX_CHEAP_SECONDS, (
-        f"the event loop stalled for {worst:.2f}s while a {SOLVE_SECONDS:.1f}s trial solve was in "
-        f"flight: run_trial_simulation is still solving inline"
+    assert seen["on_pool_thread"] is True, (
+        f"the trial solve ran on thread {seen['thread']!r}, which is not a compute-pool thread: "
+        f"run_trial_simulation is solving on the event loop"
+    )
+    assert served_while_solving, (
+        "the event loop could not take a turn until the trial solve had finished: "
+        "run_trial_simulation is solving inline"
     )
 
 
