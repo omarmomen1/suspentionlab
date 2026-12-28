@@ -33,6 +33,13 @@ logger = logging.getLogger(__name__)
 #: copying the number, and so nobody reads it as a computed confidence.
 MR_PRIOR_CONFIDENCE = 0.05
 
+#: The confidence a parameter or a report carries when no confidence was computed at all - the
+#: Fisher inverse failed, or there was no standard error to build one from. It is a sentinel for
+#: an absence, not a measurement, and it is one name so that nothing has to guess what a bare 0.0
+#: in this field means. Where the zero is a rule rather than an absence (every parameter
+#: unidentifiable) the code says so at that site instead.
+UNCOMPUTED_CONFIDENCE = 0.0
+
 
 class IdentifiabilityState(str, Enum):
     """Rigorous classification of telemetry parameter identifiability."""
@@ -274,7 +281,7 @@ def _build_unidentifiable_report(
             nominal_value=val_nom,
             calibrated_value=val_nom,
             delta_pct=0.0,
-            confidence=0.0,
+            confidence=UNCOMPUTED_CONFIDENCE,
             units=unit,
             std_error=0.0,
             ci_95_lower=val_nom,
@@ -301,7 +308,7 @@ def _build_unidentifiable_report(
 
     return CalibrationReport(
         calibrated_parameters=identified_list,
-        overall_confidence=0.0,
+        overall_confidence=UNCOMPUTED_CONFIDENCE,
         residual_reduction_pct=0.0,
         train_mse_initial=mse_initial,
         train_mse_final=mse_initial,
@@ -761,7 +768,7 @@ def identify_suspension_parameters(
         if not se_known:
             # No standard error, so no confidence figure. A floor here would be the same
             # invented number in a different field.
-            p_conf = 0.0
+            p_conf = UNCOMPUTED_CONFIDENCE
         elif not is_param_identifiable:
             p_conf = min(p_conf, 0.20)
         conf_list.append(p_conf)
@@ -853,7 +860,7 @@ def identify_suspension_parameters(
         # Nothing downstream of a standard error may claim identifiability. The fit may be
         # fine; the uncertainty was never computed, and that is the state.
         overall_state = IdentifiabilityState.UNCERTAINTY_UNDETERMINED
-        overall_conf = 0.0
+        overall_conf = UNCOMPUTED_CONFIDENCE
         v_status = PhysicsValidityStatus.UNIDENTIFIABLE
         is_valid = False
         warnings = [
@@ -864,6 +871,9 @@ def identify_suspension_parameters(
         ]
     elif all_unidentifiable:
         overall_state = IdentifiabilityState.UNIDENTIFIABLE
+        # A rule, not an absence: every parameter failed the identifiability test, so the report
+        # carries no confidence by that rule. It is the same zero as UNCOMPUTED_CONFIDENCE and a
+        # different claim, so it is written out here rather than borrowed from that name.
         overall_conf = 0.0
         v_status = PhysicsValidityStatus.UNIDENTIFIABLE
         is_valid = False

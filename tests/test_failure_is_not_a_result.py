@@ -29,6 +29,7 @@ from suspensionlab.physics import kinematics_sensitivity as KS
 from suspensionlab.physics.kinematics import DEFAULT_HARDPOINTS
 from suspensionlab.physics.parameter_identification import (
     MR_PRIOR_CONFIDENCE,
+    UNCOMPUTED_CONFIDENCE,
     IdentifiabilityState,
     identify_suspension_parameters,
     simulate_quarter_car_response,
@@ -76,7 +77,7 @@ def test_a_failed_fisher_inverse_reports_no_standard_error(monkeypatch):
         assert param.is_identifiable is False, f"{param.parameter_name} claimed identifiable"
         assert param.identifiability_state is not IdentifiabilityState.IDENTIFIABLE
         if param.identifiability_state is IdentifiabilityState.UNCERTAINTY_UNDETERMINED:
-            assert param.confidence == 0.0
+            assert param.confidence == UNCOMPUTED_CONFIDENCE
             # The Fisher-derived standard error was never computed, so there is none.
             assert math.isnan(param.std_error), f"{param.parameter_name} has an invented std error"
         else:
@@ -98,7 +99,7 @@ def test_a_failed_fisher_inverse_reports_no_standard_error(monkeypatch):
 
     assert payload["covariance_matrix"] == []
     assert report.identifiability_state is IdentifiabilityState.UNCERTAINTY_UNDETERMINED
-    assert report.overall_confidence == 0.0
+    assert report.overall_confidence == UNCOMPUTED_CONFIDENCE
     assert "Uncertainty not computed" in report.evidence_summary
     assert report.validity_record is not None
     assert any("Fisher information inverse failed" in w for w in report.validity_record.warnings)
