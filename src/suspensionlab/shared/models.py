@@ -239,7 +239,9 @@ class VerdictResponse(BaseModel):
     headline: str
     message: str
     action: str
-    score: int
+    # None when no score could be produced, which is not the same as a score of zero: a run with
+    # no sprung modal damping ratio has no ratio to judge, and 0 would read as a measured failure.
+    score: Optional[int] = None
     score_label: str
     # Rules the verdict could not apply because an input was not supplied. Empty
     # means every rule in the score ran.

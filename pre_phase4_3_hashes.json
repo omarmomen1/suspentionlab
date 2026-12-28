@@ -30,7 +30,7 @@
         "src/suspensionlab/physics/corner_analysis.py": "902a319ed56a72962bf672def24158884db6d11c1a3fd1172579fcfe67b9a2a2",
         "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
         "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
-        "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
+        "src/suspensionlab/physics/decision_engine.py": "8275ac6193e7e3734532e5f10d9b6c57f352006ec7a23088e19b47fc60a0fa13",
         "src/suspensionlab/physics/digital_twin.py": "e7ae267b2c6332033f0b6f0363502fe8cbd8797ef3994e50c1cc292aca969904",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
         "src/suspensionlab/physics/dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",
@@ -333,6 +333,8 @@
         "aero_floor_provenance_previous_hashes": {
             "src/suspensionlab/physics/suspension_aero_coupling.py": "6000931915bc64d6d97f99c9e5b6c04ba9d7440c6c2f94b614199aa885295d7b"
         },
+        "verdict_no_ratio_previous_hashes": {"src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def"},
+        "verdict_no_ratio_notes": "Re-certification, single-purpose: decision_engine.py turned an absent sprung damping ratio into a number. quarter_car.py reports zeta_s = None with mode_status_s = OVERDAMPED_OR_UNIDENTIFIED when no sprung conjugate pair exists, which covers both a setup past critical damping and a mode the solver could not identify. _calculate_confidence defaulted that None to 0.0 and compared it to 0.25, raising TypeError, so POST /analyze/verdict answered HTTP 500 for a legal body; generate_setup_verdict separately fell back to metrics zeta_s 0.0, which sent the same run down the underdamped branch and printed 'zeta = 0.00' for a ratio never computed. Both paths are deleted rather than guarded: the verdict now returns status NOT_SCORED with score None and score_label NOT SCORED, naming the state the engine names. No coefficient moved, no threshold moved, no solver path changed, and no golden or expected-value baseline moved - the ApexSim golden and the 14-DOF telemetry pins do not read verdict output. One frozen file moved, decision_engine.py; shared/models.py and routes/analytics.py are not pinned.",
         "aero_floor_provenance_notes": "Re-certification, single-purpose: the code around the 20 mm front ride-height floor had invented a physical reason for a modelling choice. The comment above the boundary constants called it a safety boundary to prevent aero separation stall, the 5D evaluation called an out-of-bounds point 'outside validated envelope', and the coupled solver told the reader that airflow below 20 mm is subject to boundary layer separation and ground-effect stall. None of that is established anywhere in this repository: the only recorded basis is a numerical experiment on our own model at 65 m/s, and the error register puts the model's validity at 25 mm. One file moved, suspension_aero_coupling.py, in its comments and warning strings only. No coefficient moved, no solver path changed, the stall terms are untouched, and both warning strings are internal so nothing served changed. Numeric-assertion ceiling unchanged at 1712."
     }
 }
