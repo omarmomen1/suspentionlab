@@ -98,8 +98,14 @@ export default function StudioShell({
       <header className="shrink-0 border-b border-white/10 bg-[#090B10] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold tracking-wide text-white">{title}</h1>
-            {subtitle ? <p className="truncate text-xs text-zinc-500">{subtitle}</p> : null}
+            {/* The title keeps one line from lg up, so a long one cannot push the strip open.
+                The subtitle wraps at every width: it is per-page prose whose length varies from
+                a few words to a paragraph, its tail is where the qualifier lives ("not comparable
+                with...", "not validation against a measured vehicle"), and at 1280 that tail was
+                being cut on the surface a customer on a laptop actually sees. Wrapping costs
+                header height and nothing else; the frame note below it already wraps. */}
+            <h1 className="text-sm font-semibold tracking-wide text-white lg:truncate">{title}</h1>
+            {subtitle ? <p className="text-xs text-zinc-500">{subtitle}</p> : null}
             <p
               data-testid="frame-note"
               className="mt-0.5 text-xs leading-snug text-zinc-400"
