@@ -16,6 +16,11 @@ export interface VehicleState {
   /** Unsprung mass per corner (kg), when the vehicle carries one. The handling model takes it per
    *  axle, so a page using it doubles it. */
   unsprung_mass_kg?: number;
+  // Per corner, per axle. A record carrying both of these describes its own front/rear unsprung
+  // split; a record carrying only unsprung_mass_kg does not, and a page that needs the split has
+  // to say it assumed an equal one.
+  unsprung_mass_front_corner_kg?: number;
+  unsprung_mass_rear_corner_kg?: number;
 }
 
 export interface SetupState {
