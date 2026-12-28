@@ -28,10 +28,16 @@ import pytest
 from suspensionlab.physics import kinematics_sensitivity as KS
 from suspensionlab.physics.kinematics import DEFAULT_HARDPOINTS
 from suspensionlab.physics.parameter_identification import (
+    MR_PRIOR_CONFIDENCE,
     IdentifiabilityState,
     identify_suspension_parameters,
     simulate_quarter_car_response,
 )
+
+#: The coefficient of the fallback this PR removed: five percent of each parameter's own value,
+#: which sat under the fifty percent identifiability threshold and so made every parameter read as
+#: identifiable. Named here as the record of the removed defect; the test asserts it is gone.
+REMOVED_FIVE_PERCENT_FALLBACK = 0.05
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -80,7 +86,7 @@ def test_a_failed_fisher_inverse_reports_no_standard_error(monkeypatch):
             assert param.identifiability_state is IdentifiabilityState.UNIDENTIFIABLE
             # MR carries a stated prior spread and a stated 0.05 confidence; it is not a
             # Fisher result and it already says the data cannot identify it.
-            assert param.confidence == 0.05
+            assert param.confidence == MR_PRIOR_CONFIDENCE
 
     payload = report.to_dict()
     for param in payload["calibrated_parameters"]:
@@ -113,7 +119,9 @@ def test_the_five_percent_figure_is_gone(monkeypatch):
         if param["std_error"] is not None:
             # whatever is reported must not be the old 5 percent of the parameter value
             nominal = param["nominal_value"]
-            assert not math.isclose(param["std_error"], 0.05 * abs(nominal), rel_tol=1e-6, abs_tol=1e-9)
+            assert not math.isclose(
+                param["std_error"], REMOVED_FIVE_PERCENT_FALLBACK * abs(nominal), rel_tol=1e-6, abs_tol=1e-9
+            )
 
 
 def test_a_healthy_run_still_reports_standard_errors():

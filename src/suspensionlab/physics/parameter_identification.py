@@ -27,6 +27,12 @@ from suspensionlab.physics.validity import PhysicsValidityStatus, PhysicsValidit
 
 logger = logging.getLogger(__name__)
 
+#: The confidence reported for MR. It is a stated prior, not a Fisher result: the data cannot
+#: identify MR, the report says so in identifiability_state, and its spread comes from the prior
+#: over the allowed range. Named rather than inlined so a test can assert the figure without
+#: copying the number, and so nobody reads it as a computed confidence.
+MR_PRIOR_CONFIDENCE = 0.05
+
 
 class IdentifiabilityState(str, Enum):
     """Rigorous classification of telemetry parameter identifiability."""
@@ -814,7 +820,7 @@ def identify_suspension_parameters(
             nominal_value=mr_nom,
             calibrated_value=mr_nom,
             delta_pct=0.0,
-            confidence=0.05,
+            confidence=MR_PRIOR_CONFIDENCE,
             units="-",
             # SD of a uniform prior over the allowed range: the data say nothing about MR.
             std_error=(float(parameter_bounds["MR"][1]) - float(parameter_bounds["MR"][0])) / (12.0 ** 0.5),
