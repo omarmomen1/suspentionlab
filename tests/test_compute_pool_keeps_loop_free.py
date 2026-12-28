@@ -162,3 +162,70 @@ async def test_a_route_refusal_from_the_pool_is_not_flattened_to_500(app_client,
 
     assert response.status_code == 429, response.text
     assert "earlier solve still finishing" in response.text
+
+
+@pytest.mark.asyncio
+async def test_a_saturated_pool_queues_the_next_solve_instead_of_running_it_inline():
+    """With every worker busy, the next solve waits for a worker - it does not run on the loop.
+
+    This path had no coverage. `bounded_run` has two ways to run a callable: the nesting guard,
+    which runs inline because the caller is already on a pool thread, and the executor submit.
+    Only the guard was tested. The question the untested path answers is the one a CI failure asked
+    on 27 December - when the pool cannot take the work, does it run inline and hold the loop, or
+    does it queue - and it is answered here structurally, not with a duration:
+
+      * the loop keeps taking turns while the pool is saturated, and
+      * the queued solve has not started while every worker is held, then runs on a pool thread
+        once a worker is free.
+
+    The 0.2 s of loop turns before the negative check is an ordering check - has the queued job
+    started yet - not a timing threshold.
+    """
+    from suspensionlab.backend.core.compute_governance import MAX_COMPUTE_WORKERS, _on_pool_thread
+
+    release = threading.Event()
+    started = [threading.Event() for _ in range(MAX_COMPUTE_WORKERS)]
+    second_seen: dict = {}
+
+    def holder(index):
+        def run():
+            started[index].set()
+            release.wait(30.0)
+            return index
+        return run
+
+    def second():
+        second_seen["on_pool_thread"] = _on_pool_thread()
+        second_seen["thread"] = threading.current_thread().name
+        return "second"
+
+    loop = asyncio.get_running_loop()
+    holders = [
+        asyncio.create_task(bounded_run(holder(i))) for i in range(MAX_COMPUTE_WORKERS)
+    ]
+    for event in started:
+        # Wait without blocking the loop; 30 s is a liveness bound, not a speed assertion.
+        await loop.run_in_executor(None, event.wait, 30.0)
+        assert event.is_set(), "a worker never picked up its blocking job"
+
+    queued = asyncio.create_task(bounded_run(second))
+
+    turns = 0
+    for _ in range(10):
+        await asyncio.sleep(0.02)
+        turns += 1
+    assert turns == 10, "the event loop stopped taking turns while the pool was saturated"
+    assert "thread" not in second_seen, (
+        f"the queued solve ran on {second_seen.get('thread')!r} while every pool worker was busy: "
+        f"bounded_run ran it inline instead of queueing it"
+    )
+
+    release.set()
+    await asyncio.gather(*holders)
+    result = await asyncio.wait_for(queued, timeout=30.0)
+
+    assert result == "second"
+    assert second_seen["on_pool_thread"] is True, (
+        f"the queued solve ran on {second_seen['thread']!r}, which is not a compute-pool thread"
+    )
+    assert second_seen["thread"].startswith("sl-compute"), second_seen["thread"]
