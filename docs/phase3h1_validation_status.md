@@ -10,8 +10,6 @@
 
 ---
 
----
-
 ### 1. Epistemic Classification of Candidate Contributors
 
 | Candidate Cause | Epistemic Classification | Quantitative Impact |
