@@ -21,6 +21,7 @@ proves one crosses the pool with its own status and its own sentence.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 import uuid
 from types import SimpleNamespace
@@ -61,8 +62,36 @@ def app_client():
 
 @pytest.mark.asyncio
 async def test_the_cockpit_get_does_not_block_a_cheap_request(app_client, monkeypatch):
+    """The cockpit solve runs on the compute pool, so a cheap request is answered while it runs.
+
+    This test used to assert a wall-clock threshold: a cheap request must wait under 0.5 s while
+    a 2.0 s cockpit solve was in flight. That measured the runner's load as much as the
+    architecture - it came back red at 0.746 s on a loaded CI box, on a branch that touched no
+    runtime path. The claim behind it is structural, and it is asserted here without a duration:
+
+      * the solve reports that it is running on a compute-pool thread, which is the property
+        ``bounded_run`` exists to provide; and
+      * a cheap request is answered while the solve is still in flight - its completion flag is
+        still unset when the cheap response arrives - which cannot happen if the solve is
+        holding the event loop.
+
+    Either assertion fails if the solve is put back inline on the event loop. The pull request
+    records that mutation and the run that failed with it.
+    """
+    from suspensionlab.backend.core.compute_governance import _on_pool_thread
+
+    started = threading.Event()
+    finished = threading.Event()
+    seen: dict[str, object] = {}
+
     def slow_cockpit(**kwargs):
-        time.sleep(SOLVE_SECONDS)
+        seen["on_pool_thread"] = _on_pool_thread()
+        seen["thread"] = threading.current_thread().name
+        started.set()
+        try:
+            time.sleep(SOLVE_SECONDS)
+        finally:
+            finished.set()
         return {"channels": []}
 
     monkeypatch.setattr(
@@ -74,22 +103,25 @@ async def test_the_cockpit_get_does_not_block_a_cheap_request(app_client, monkey
         await client.get("/health")
 
         solve = asyncio.create_task(client.get("/api/v1/telemetry/correlation-cockpit"))
-        waits: list[float] = []
-        deadline = time.perf_counter() + SOLVE_SECONDS
-        while time.perf_counter() < deadline:
-            started = time.perf_counter()
-            cheap = await client.get("/health")
-            waits.append(time.perf_counter() - started)
-            assert cheap.status_code == 200
-            await asyncio.sleep(0.05)
+
+        # Wait for the solve to be in flight, on another thread, so the loop stays free.
+        await asyncio.get_running_loop().run_in_executor(None, started.wait, SOLVE_SECONDS * 2)
+        assert started.is_set(), "the cockpit solve never started"
+
+        cheap = await client.get("/health")
+        cheap_answered_while_solving = not finished.is_set()
+
         solved = await solve
 
+    assert cheap.status_code == 200
     assert solved.status_code == 200, solved.text
-    worst = max(waits)
-    print(f"worst cheap-request wait during a {SOLVE_SECONDS:.1f}s cockpit solve: {worst:.3f}s")
-    assert worst < MAX_CHEAP_SECONDS, (
-        f"a cheap request waited {worst:.2f}s while a {SOLVE_SECONDS:.1f}s cockpit solve was in "
-        f"flight: the solve is running on the event loop, not on the compute pool"
+    assert seen["on_pool_thread"] is True, (
+        f"the cockpit solve ran on thread {seen['thread']!r}, which is not a compute-pool thread: "
+        f"the solve is holding the event loop, not the compute pool"
+    )
+    assert cheap_answered_while_solving, (
+        "the cheap request was only answered once the cockpit solve had finished: the solve is "
+        "running on the event loop, not on the compute pool"
     )
 
 
