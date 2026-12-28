@@ -1,6 +1,15 @@
 # SuspensionLab PRO — Phase 3H.2.1 Audit Report
 ## Road-Load Separation & Multi-Factor Attribution
 
+> **Mixed-run results; not a current validation benchmark.** The forensic report includes later
+> replay values and older comparison text. The counterfactual deltas, energy figures and
+> downstream attribution have not been refreshed as one set. Do not compare them as results
+> from the same run. Three reproduction tests in the Phase 3H suites still assert the earlier
+> 4.4821 m/s figures and fail against the current model; they are tracked on the
+> measured-data worklist and are not evidence of a regression.
+
+---
+
 ### HighSpeed S-Curves Error Decomposition (CF_L = 4.1169 m/s):
 ```
 Total CF_L Speed Error: 4.1169 m/s (100.0%)
