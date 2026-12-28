@@ -1,20 +1,53 @@
 # January 2026 merge queue
 
-**Where this document and a PR body disagree, this document is right.** A PR body cannot be edited by the lane that opened it - the tooling has create, list and comment, not edit - so a corrected figure reaches a PR as a comment and reaches this document as the corrected text. This is the record.
+**Where this document and a PR body disagree, this document is right.** A body can be corrected in place - since 28 December the queue lane edits them over the API rather than by comment - but a body is still the claim of the lane that wrote it, and this is the record.
 
-**State as of 05:30 EET, 20 December 2026.** Master is `f85933e4` (#801, the free telemetry page,
-merged 17 December on his authority). The API serves `f85933e4`; the studio serves `b56a7eda`,
-correctly, because the Render `buildFilter` watches only `frontend/**` and `render.yaml`. Meter
-**491 of 500** for December. He gave a standing grant at 05:22 on 20 December - "As long as ur
+**State as of 11:15 EET, 28 December 2026.** Master is `cb7fcab` (the #795 damper-anomaly merge).
+The December Render allowance is spent and resets on 1 January; three minutes were left when it was
+last checked on 23 December. He gave a standing grant at 05:22 on 20 December - "As long as ur
 sure just apply thr fixes" - which covers opening PRs for provable fixes and keeps this queue
 ordered; it does not change the merge rule (nothing to master without his word, one at a time)
-and it does not change the deploy freeze, which runs to 1 January.
+and it does not change the deploy freeze, which runs to 1 January. The state block below this one,
+dated 20 December, is kept as history rather than as the current state.
 
-**Why nothing merges until January:** the December Render pipeline allowance is spent -
-**491 of 500 minutes**, 9 left, and it resets at the start of January. **A merge costs at least one
+**Why nothing merges until January:** the December Render pipeline allowance is spent - three
+minutes were left on 23 December, and it resets at the start of January. **A merge costs at least one
 build whatever it touches**, and two when it touches the frontend. Pushing a branch costs nothing:
 GitHub Actions is free on this public repository, and no workflow deploys to Render, which deploys
 on commits to master itself.
+
+## Provability and merge order, as of 28 December
+
+Every workflow triggers on `pull_request` only for base branches `main`, `master`, `staging` and
+`phase-7-6`, so **a PR based on a feature branch gets no CI at all**. Seven open PRs are in that
+position, and each one sits directly on top of a PR that does have CI:
+
+| chain | first (has CI) | then (no CI until the first lands) |
+|---|---|---|
+| auto-tune | #799 | #800, then #805 |
+| macpherson | #808 | #811 |
+| kinematics | #810 | #814 |
+| tyre / steer | #791, rebased at `6d75625c` | #796, #838 |
+| unsprung | #836 | #837 |
+
+**The rule:** when a parent lands, the child is rebased onto master in the same pass and its CI read
+before anything merges on top of it. A child that merges while its base is still a feature branch is
+the failure this order exists to prevent. No trigger change is proposed: the parents are the gates,
+and CI minutes are the thing that cannot be spent freely.
+
+**Timing work, and one ordering constraint that is not obvious.** #839 replaces the cockpit test's
+0.5 s wall clock with pool-thread and in-flight assertions; #840 converts four more timing
+assertions and adds coverage for the saturated-pool path. **#839 has to land before #835**: #835's
+shard 3 fails on the old cockpit assertion, twice, at 0.746 s and 0.782 s, and it cannot go green
+until that assertion is gone. The failure was neither a flake nor a broken pool - `bounded_run` has
+no inline fallback and the solve never runs on the event loop; the number is a cheap request's own
+latency under GIL contention.
+
+**Where the queue stands today.** Green and waiting: #831, #833, #834, #836 (apart from the
+quarantined legacy Playwright suite), #840 and #839 once their shards finish, plus the older
+#827, #823, #822, #821. Green apart from the inherited `Measured data: 23 known (13 unclassified),
+3 new` scheduled job: #832. Blocked on #839: #835. Closed as superseded: #825, whose change is
+carried by #828. Held at `978b3cc1` by his instruction: #727.
 
 **What each service actually watches, established 20 December after being got wrong.** The
 Blueprint's own header says "The API is not in this file", and the API block at the bottom of
