@@ -20,6 +20,15 @@ name: Measured data
 # It reads 5 new rather than 6 because #595 widened test_final_verdict_validity's assertion to
 # accept a RETIRED verdict that carries the verdict recorded when the claim was withdrawn, so
 # the failure that assertion produced is no longer a failure. Nothing else moved with it.
+#
+# Added 12 Dec 2026, which is the declaration this file asks for when the list grows: two Phase 3H
+# reproduction tests are now on it - test_exact_defect_reproduction and
+# test_road_grade_counterfactual_impact. They fail because the corrected model fits measured Vx
+# worse than the model their bands were written against (Vx RMSE 4.7081 against a 4.3-4.6 band,
+# CF_F 3.0425 against a 3.0 bound). The bounds are not moved to follow the output, so the failures
+# are named here rather than re-pinned. They come off the list when the regression is explained,
+# not when a number is widened. The counts above are from the PR 144 run and are not re-measured
+# here.
 
 on:
   pull_request:
