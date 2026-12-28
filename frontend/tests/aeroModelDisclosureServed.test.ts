@@ -53,7 +53,7 @@ describe("the aero model disclosure is served by the product", () => {
 
   it("keeps the code citations the document was checked against", () => {
     const shown = text(renderToStaticMarkup(React.createElement(AeroModelDisclosurePage)));
-    expect(shown).toContain("suspension_aero_coupling.py:312-332");
+    expect(shown).toContain("suspension_aero_coupling.py:317-335");
     expect(shown).toContain("dynamic_lap_sim.py:670-671");
   });
 

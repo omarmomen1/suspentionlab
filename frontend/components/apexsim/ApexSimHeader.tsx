@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import StatusPill from "../v2/StatusPill";
 import type {
   ManifestValidation,
@@ -141,6 +142,16 @@ export default function ApexSimHeader({
           </h2>
           <p className="text-xs text-gray-400">
             Quasi-steady 4-corner load transfer, Pacejka Magic Formula, rack kinematics, and time-domain conservation audit.
+          </p>
+          <p className="text-xs max-w-3xl">
+            <Link href="/docs/aero-model" className="text-signal hover:underline">
+              What the aero numbers are built on -&gt;
+            </Link>
+            <span className="text-zinc-500">
+              {" "}
+              The aerodynamics on this run come from a model whose sensitivities are assumed and whose
+              declared domain the running code does not enforce. That page is the disclosure.
+            </span>
           </p>
         </div>
 

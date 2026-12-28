@@ -32,6 +32,8 @@ export interface StudioShellProps {
   numbers: CockpitNumber[];
   /** What to say when there are no numbers: the reason, not always "run the solver". */
   cockpitEmpty?: string;
+  /** A line that must sit above the numbers themselves, such as where they came from. */
+  aboveNumbers?: ReactNode;
   primaryAction?: CockpitAction;
   /** Page controls that must stay in the cockpit, such as export or preset pickers. */
   secondaryActions?: ReactNode;
@@ -72,6 +74,7 @@ export default function StudioShell({
   methodLabel,
   status,
   numbers,
+  aboveNumbers,
   cockpitEmpty,
   primaryAction,
   secondaryActions,
@@ -189,6 +192,7 @@ export default function StudioShell({
             data-testid="studio-left-column"
             className="order-1 flex w-full flex-col gap-3 lg:w-[300px] lg:shrink-0"
           >
+            {aboveNumbers}
             <CockpitCard numbers={numbers} emptyMessage={cockpitEmpty} />
             {leftCards}
           </aside>

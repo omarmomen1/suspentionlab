@@ -92,6 +92,12 @@ function NVHDashboard() {
       methodLabel="2-DOF transmissibility, A-weighted"
       status={{ label: "Client-side preview", tone: "idle" }}
       numbers={numbers}
+      aboveNumbers={
+        <p data-testid="nvh-defaults-note" className="rounded border border-white/10 bg-white/5 px-2.5 py-2 text-xs leading-snug text-zinc-400">
+          These results use the generic defaults in this panel - 300 kg sprung, 35 kg unsprung, 25 N/mm
+          spring, 1.5 kN s/m damper, 200 N/mm tyre - not your garage vehicle. This page does not read it.
+        </p>
+      }
       onUndo={canUndo ? undo : undefined}
       onRedo={canRedo ? redo : undefined}
       onReset={reset}
