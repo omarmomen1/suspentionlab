@@ -56,7 +56,7 @@ from typing import Any, Dict, List
 
 import pytest
 from httpx import AsyncClient, ASGITransport
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
 from suspensionlab.backend.api.main import app
@@ -1122,44 +1122,66 @@ def test_38_production_physics_unchanged():
 # ── TARGETED PERFORMANCE BENCHMARK TESTS ─────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_39_performance_benchmark_traversal(seeded_graph_db):
+async def test_39_traversal_cost_does_not_grow_with_depth(seeded_graph_db):
+    """A traversal costs a fixed number of statements, however deep it goes.
+
+    This test used to assert wall-clock budgets: under 50 ms for a direct lookup, 50 ms for a
+    1-hop traversal, 100 ms for a 5-hop, 50 ms for a truncated one. On a shared runner that is a
+    measurement of the runner as much as of the query, and a 50 ms budget is the first thing that
+    flakes.
+
+    The property those budgets stood in for is the one that actually regresses: the traversal is
+    a single recursive CTE, so its statement count is constant - independent of depth, and
+    independent of how many nodes come back. A per-node query loop (the N+1 shape this guards
+    against) still passes a 50 ms budget on a fast box and fails here at any speed.
+
+    The result-shape assertions are there so the statement counts are counts of a traversal that
+    actually did something.
+    """
     data = seeded_graph_db
+    db = data["db"]
+    engine = getattr(db.bind, "sync_engine", db.bind)
+    statements: List[str] = []
 
-    # 1. Direct edge lookup benchmark (< 50ms)
-    t0 = time.perf_counter()
-    for _ in range(10):
-        await EvidenceGraphService.get_edge(
-            db=data["db"], edge_id=data["edge_q_exp1"].id, team_id=data["team_id"]
-        )
-    t_lookup = (time.perf_counter() - t0) / 10.0
-    assert t_lookup < 0.05, f"Direct lookup too slow: {t_lookup:.4f}s"
+    def _count(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
 
-    # 2. 1-hop traversal benchmark (< 50ms)
-    t0 = time.perf_counter()
-    for _ in range(10):
-        await EvidenceGraphService.traverse_forward(
-            db=data["db"], root_type="EngineeringQuestion", root_id="Q-101",
-            team_id=data["team_id"], max_depth=1,
+    async def _measure(**kwargs):
+        statements.clear()
+        result = await EvidenceGraphService.traverse_forward(
+            db=db, root_type="EngineeringQuestion", root_id="Q-101",
+            team_id=data["team_id"], **kwargs
         )
-    t_1hop = (time.perf_counter() - t0) / 10.0
-    assert t_1hop < 0.05, f"1-hop traversal too slow: {t_1hop:.4f}s"
+        return result, len(statements)
 
-    # 3. Multi-hop traversal benchmark (< 100ms)
-    t0 = time.perf_counter()
-    for _ in range(10):
-        await EvidenceGraphService.traverse_forward(
-            db=data["db"], root_type="EngineeringQuestion", root_id="Q-101",
-            team_id=data["team_id"], max_depth=5,
-        )
-    t_multihop = (time.perf_counter() - t0) / 10.0
-    assert t_multihop < 0.10, f"Multi-hop traversal too slow: {t_multihop:.4f}s"
+    event.listen(engine, "before_cursor_execute", _count)
+    try:
+        one_hop, one_hop_statements = await _measure(max_depth=1)
+        deep, deep_statements = await _measure(max_depth=5)
+        truncated, truncated_statements = await _measure(max_depth=5, max_nodes=2)
+    finally:
+        event.remove(engine, "before_cursor_execute", _count)
 
-    # 4. Node-limit truncation benchmark (< 50ms)
-    t0 = time.perf_counter()
-    for _ in range(10):
-        await EvidenceGraphService.traverse_forward(
-            db=data["db"], root_type="EngineeringQuestion", root_id="Q-101",
-            team_id=data["team_id"], max_depth=5, max_nodes=2,
-        )
-    t_trunc = (time.perf_counter() - t0) / 10.0
-    assert t_trunc < 0.05, f"Truncation traversal too slow: {t_trunc:.4f}s"
+    assert one_hop["nodes"], "the 1-hop traversal returned no nodes"
+    assert len(deep["nodes"]) > len(one_hop["nodes"]), (
+        f"a 5-hop traversal reached {len(deep['nodes'])} nodes and a 1-hop reached "
+        f"{len(one_hop['nodes'])}: the deeper traversal did not go further"
+    )
+    assert len(truncated["nodes"]) <= 2, (
+        f"max_nodes=2 returned {len(truncated['nodes'])} nodes"
+    )
+
+    assert one_hop_statements > 0, "no statements were counted: the listener never fired"
+    assert deep_statements == one_hop_statements, (
+        f"a 5-hop traversal issued {deep_statements} statements and a 1-hop issued "
+        f"{one_hop_statements}: the cost grows with depth, so the traversal is not one query"
+    )
+    assert truncated_statements == one_hop_statements, (
+        f"a truncated traversal issued {truncated_statements} statements and an untruncated "
+        f"1-hop issued {one_hop_statements}: the limit is applied after the work, not inside "
+        f"the query"
+    )
+    assert one_hop_statements <= 4, (
+        f"a single traversal issued {one_hop_statements} statements; the recursive CTE should "
+        f"need a tenant check and the traversal query, not a query per node"
+    )
