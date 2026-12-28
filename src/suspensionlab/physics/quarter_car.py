@@ -404,71 +404,202 @@ def build_state_space(p: QuarterCarParams) -> tuple[np.ndarray, np.ndarray]:
 # Modal Analysis — Natural Frequencies & Damping Ratios
 # ─────────────────────────────────────────────────────────────────────────────
 
+#: The share of a surviving mode's motion that a mass must hold before that mode is published as
+#: its mode. APPLIES ONLY IN THE MIXED REGIME - one quadratic has real roots, so one mode is
+#: missing and the surviving pair is the only evidence of which mass the oscillation belongs to.
+#: When both modes oscillate each pair is a mode by construction and frequency order decides
+#: which is which, exactly, with no share involved.
+#:
+#: The gate is not a test of whether a mode is legitimate. It is the only evidence available
+#: where a mode is missing, and a pair there can be a hybrid of both masses. A validated rig case
+#: (tests/test_quanser_rig_reference.py) sits at a share of 0.684 and must never be gated.
+#:
+#: Within the regime it applies to, the measured shares are 0.525 (belongs to neither mass) and
+#: 0.820 (decisively unsprung); 0.70 sits between two cases. A declared modelling choice,
+#: currently calibrated on one case either side, expected to move when more mixed-regime cases
+#: exist - the same class of number as the 20 mm aero floor.
+MIXED_MODE_SHARE_MIN = 0.70
+
+#: Status for a mass whose ratio is withheld because the only oscillation left belongs to
+#: neither mass. Distinct from OVERDAMPED_OR_UNIDENTIFIED, which is a real-pole statement.
+MODE_NOT_SEPARABLE = "MODE_NOT_SEPARABLE"
+
+
+def _share_sprung(eigvecs: np.ndarray, i: int) -> float:
+    """The share of mode ``i``'s motion that is in the sprung mass.
+
+    Moduli of the right eigenvector: ``|z_s| / (|z_s| + |z_u|)``. The state is
+    ``[z_s, dz_s, z_u, dz_u]`` and ``z = v / lambda``, so the displacement and velocity
+    components differ by one scalar and the ratio of their moduli is the same number: either may
+    be used, and do not "fix" one into the other, they are equal by construction. Moduli are
+    invariant to the eigenvector's normalisation and to its arbitrary phase, which real parts are
+    not - that is why this reads moduli rather than components.
+    """
+    v = np.abs(eigvecs[:, i])
+    total = v[0] + v[2]
+    return float(v[0] / total) if total > 0.0 else 0.0
+
+
+def _publishable_zeta(value, from_real_poles: bool):
+    """The ratio to publish, or None when the run has none for that mass.
+
+    An oscillatory ratio is clipped to [0, 5] as it always was. A real-pole mode's ratio comes
+    from its own quadratic, is exact, and is >= 1 by construction; clipping it at 5 would replace
+    a measured number with a ceiling, which is the defect this change is fixing.
+    """
+    if value is None:
+        return None
+    if from_real_poles:
+        return float(max(value, 1.0))
+    return float(np.clip(value, 0.0, 5.0))
+
+
 def compute_modal_properties(p: QuarterCarParams) -> dict:
     """
     Extract natural frequencies and damping ratios from eigenvalues of A.
 
-    For a 2-DOF damped system the eigenvalues come in conjugate pairs:
+    For a 2-DOF damped system each mode is one conjugate pair:
         λ = σ ± jω_d
+        ω_n = |λ|,  ζ = -σ / |λ|
 
-    Natural frequency:  ω_n = |λ|
-    Damping ratio:      ζ   = -σ / |λ|
-    Damped frequency:   ω_d = ω_n * sqrt(1 - ζ²)
+    Three regimes, and each is handled rather than falling through to one else:
 
-    The simpler undamped formulae (used for approximate design):
-        ω_n,s = sqrt(k_w / m_s)        [sprung ride mode]
-        ω_n,u = sqrt((k_w + k_t) / m_u) [unsprung wheel-hop mode]
+    * two conjugate pairs - both modes oscillate, each ratio is read off its own pair;
+    * one conjugate pair and two real roots - the real roots are the two roots of ONE overdamped
+      mode's quadratic, so that mode still has a ratio, ``(w_slow + w_fast) / (2 sqrt(w_slow
+      w_fast))``, which is >= 1 and needs no threshold. The pair is assigned to a mass by its
+      share, or to neither when no mass owns it;
+    * four real roots - unchanged from before this change: both ratios are withheld with an
+      explicit status. Pairing them into two modes is exact in principle - match the two products
+      of paired roots to the analytic omega_n_s^2 = k_w/m_s and omega_n_u^2 = (k_w+k_t)/m_u,
+      nearest match, no constant - but the regime is practically unreachable at car parameters
+      (both corners past critical, with k_t dominating the unsprung corner) and there is no
+      validated case to check a pairing rule against, so it would be a rule with no test behind
+      it. Left for the branch that has a case.
 
-    Both approaches are computed.  The eigenvalue method is reported in results.
+    In the mixed regime a surviving pair is assigned to a mass only when
+    ``MIXED_MODE_SHARE_MIN`` of its motion is in that mass.
+    A withheld ratio is never a fabricated one, and a published one carries its share.
     """
     A, _ = build_state_space(p)
-    eigs = eigvals(A)
+    eigs, eigvecs = np.linalg.eig(A)
 
-    # Separate into two conjugate pairs (sort by imaginary part magnitude)
-    complex_eigs = sorted(
-        [e for e in eigs if abs(e.imag) > 1e-6],
-        key=lambda e: abs(e.imag)
+    complex_idx = sorted(
+        [i for i in range(len(eigs)) if abs(eigs[i].imag) > 1e-6],
+        key=lambda i: abs(eigs[i].imag),
+    )
+    real_idx = sorted(
+        [i for i in range(len(eigs)) if abs(eigs[i].imag) <= 1e-6],
+        key=lambda i: abs(eigs[i]),
     )
 
-    results = {}
+    results: dict = {}
+    zeta: dict = {"sprung": None, "unsprung": None}
+    real_pole: dict = {"sprung": False, "unsprung": False}
+    share: dict = {"sprung": None, "unsprung": None}
+    wn: dict = {"sprung": None, "unsprung": None}
+    tau: dict = {}
+    status: dict = {}
 
-    if len(complex_eigs) >= 4:
-        # Mode 1 — lower freq (sprung ride)
-        lam1 = complex_eigs[0]
-        wn1  = abs(lam1)
-        z1   = -lam1.real / wn1
+    analytic_wn = {
+        "sprung": float(np.sqrt(p.k_w / p.m_s)),
+        "unsprung": float(np.sqrt((p.k_w + p.k_t) / p.m_u)),
+    }
 
-        # Mode 2 — higher freq (unsprung wheel-hop)
-        lam2 = complex_eigs[2]
-        wn2  = abs(lam2)
-        z2   = -lam2.real / wn2
-    else:
-        # Real-pole (overdamped) or unidentified system: no conjugate pair
-        # exists, so NO modal damping ratio is identifiable. Keep the
-        # analytical frequency estimates (validated outputs) but report
-        # zeta as None with an explicit status instead of a fabricated value.
-        wn1 = np.sqrt(p.k_w / p.m_s)
-        z1  = None
-        wn2 = np.sqrt((p.k_w + p.k_t) / p.m_u)
-        z2  = None
-        results["mode_status_s"] = "OVERDAMPED_OR_UNIDENTIFIED"
-        results["mode_status_u"] = "OVERDAMPED_OR_UNIDENTIFIED"
+    # --- oscillatory modes: one share per conjugate pair -------------------------------------
+    for k in range(0, len(complex_idx) - 1, 2):
+        i, j = complex_idx[k], complex_idx[k + 1]
+        s_i = _share_sprung(eigvecs, i)
+        s_j = _share_sprung(eigvecs, j)
+        # Conjugates have conjugate eigenvectors, so their moduli - and therefore their shares -
+        # are identical. Assert that instead of averaging the two: an average would let a crossed
+        # pairing pass, and a pair that disagrees is a bug worth stopping on.
+        if abs(s_i - s_j) > 1e-9:
+            raise AssertionError(
+                f"conjugate partners disagree on their sprung share: {s_i!r} vs {s_j!r}"
+            )
+        lam = eigs[i]
+        if len(complex_idx) == 4:
+            # Both modes oscillate. The quartic's two quadratics each produced a conjugate pair,
+            # so each pair IS a mode by construction and the only open question is which is which;
+            # frequency order answers that exactly. No share, no gate: a validated rig case sits
+            # at a sprung share of 0.684, and gating it would discard its published 2.24 Hz mode.
+            mass = "sprung" if k == 0 else "unsprung"
+        else:
+            # One pair, one real-pole mode: the share is the only evidence of whose pair this is.
+            mass = None
+            if s_i >= MIXED_MODE_SHARE_MIN:
+                mass = "sprung"
+            elif (1.0 - s_i) >= MIXED_MODE_SHARE_MIN:
+                mass = "unsprung"
+        if mass is None:
+            # Belongs to neither mass: no ratio for either, and the share says why.
+            status["sprung"] = MODE_NOT_SEPARABLE
+            status["unsprung"] = MODE_NOT_SEPARABLE
+            share["sprung"] = share["unsprung"] = float(s_i)
+            continue
+        zeta[mass] = -lam.real / abs(lam)
+        share[mass] = float(s_i if mass == "sprung" else 1.0 - s_i)
+        wn[mass] = float(abs(lam))
+
+    # --- one overdamped mode: its two real roots are the roots of one quadratic --------------
+    if len(real_idx) == 2:
+        slow, fast = real_idx
+        s_slow = _share_sprung(eigvecs, slow)
+        mass = None
+        if s_slow >= MIXED_MODE_SHARE_MIN:
+            mass = "sprung"
+        elif (1.0 - s_slow) >= MIXED_MODE_SHARE_MIN:
+            mass = "unsprung"
+        if mass is not None:
+            w_slow, w_fast = abs(eigs[slow]), abs(eigs[fast])
+            zeta[mass] = (w_slow + w_fast) / (2.0 * np.sqrt(w_slow * w_fast))
+            real_pole[mass] = True
+            share[mass] = float(s_slow if mass == "sprung" else 1.0 - s_slow)
+            tau[mass] = (1.0 / w_slow, 1.0 / w_fast)
+        else:
+            status["sprung"] = status["unsprung"] = MODE_NOT_SEPARABLE
+            share["sprung"] = share["unsprung"] = float(s_slow)
+
+    # --- four real roots: unchanged behaviour, both ratios withheld --------------------------
+    if len(real_idx) == 4:
+        status["sprung"] = status["unsprung"] = "OVERDAMPED_OR_UNIDENTIFIED"
+
+    # A mass that ended up with a number is not also carrying a status: the status describes a
+    # ratio that is not published, and this one is.
+    for mass in ("sprung", "unsprung"):
+        if zeta[mass] is not None:
+            status.pop(mass, None)
+
+    for mass in ("sprung", "unsprung"):
+        if wn[mass] is None:
+            # A real-pole mode keeps the analytical estimate, as it always has; an oscillatory
+            # one reports its own frequency.
+            wn[mass] = analytic_wn[mass]
 
     # Critical damping coefficients
     c_crit_s = 2.0 * np.sqrt(p.k_w * p.m_s)
     c_crit_u = 2.0 * np.sqrt((p.k_w + p.k_t) * p.m_u)
 
     results.update({
-        "omega_n_s":  float(wn1),
-        "f_n_s":      float(wn1 / (2.0 * np.pi)),
-        "zeta_s":     (None if z1 is None else float(np.clip(z1, 0.0, 5.0))),
+        "omega_n_s":  float(wn["sprung"]),
+        "f_n_s":      float(wn["sprung"] / (2.0 * np.pi)),
+        "zeta_s":     _publishable_zeta(zeta["sprung"], real_pole["sprung"]),
         "c_crit_s":   float(c_crit_s),
-        "omega_n_u":  float(wn2),
-        "f_n_u":      float(wn2 / (2.0 * np.pi)),
-        "zeta_u":     (None if z2 is None else float(np.clip(z2, 0.0, 5.0))),
+        "omega_n_u":  float(wn["unsprung"]),
+        "f_n_u":      float(wn["unsprung"] / (2.0 * np.pi)),
+        "zeta_u":     _publishable_zeta(zeta["unsprung"], real_pole["unsprung"]),
         "c_crit_u":   float(c_crit_u),
         "k_w":        float(p.k_w),
     })
+    for mass in ("sprung", "unsprung"):
+        key = "s" if mass == "sprung" else "u"
+        if share[mass] is not None:
+            results[f"mode_share_{key}"] = share[mass]
+        if status.get(mass):
+            results[f"mode_status_{key}"] = status[mass]
+        if mass in tau:
+            results[f"tau_{key}_slow"], results[f"tau_{key}_fast"] = tau[mass]
     return results
 
 

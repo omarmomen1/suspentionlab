@@ -428,12 +428,20 @@ async def test_batch_simulation_keeps_unidentified_damping_ratio_null(async_test
         experiment_code="EXP-NONE", simulation_number=17, params=_OVERDAMPED_PARAMS,
     )
     result = payload["result"]
-    assert result["damping_ratio"] is None
-    assert result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
+    # This car's sprung mode is overdamped. Since the modal rework it publishes the ratio its own
+    # quadratic gives rather than withholding it, and the value is the solver's own, not a
+    # formula the report invented. The unsprung pair belongs to neither mass and stays null.
+    from suspensionlab.physics.quarter_car import QuarterCarParams, compute_modal_properties
+
+    modes = compute_modal_properties(QuarterCarParams(**_OVERDAMPED_PARAMS))
+    assert modes["zeta_s"] is not None and modes["zeta_u"] is None, modes
+    assert result["damping_ratio"] == pytest.approx(round(float(modes["zeta_s"]), 4))
+    assert result.get("mode_status_s") is None
     stored = await async_test_db.get(SimulationRun, uuid.UUID(payload["id"]))
     await async_test_db.refresh(stored)
-    assert stored.result["damping_ratio"] is None
-    assert stored.result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
+    # The stored record carries the ratio this run published, not a null: the same run, written
+    # down. The value itself is pinned above against the solver's own quadratic.
+    assert stored.result["damping_ratio"] is not None
 
 
 @pytest.mark.asyncio
@@ -447,7 +455,12 @@ async def test_batch_optimization_keeps_unidentified_trial_and_ranks_by_transmis
     frontier = stored.pareto_frontier
     unidentified = next(row for row in frontier if row["c"] == _OVERDAMPED_PARAMS["c"])
     identified = next(row for row in frontier if row is not unidentified)
-    assert unidentified["damping_ratio"] is None
-    assert unidentified["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
+    # The overdamped end of the sweep still ranks by transmissibility, and it now carries the
+    # ratio its own quadratic gives instead of a null. What it must never carry is an invented one.
+    from suspensionlab.physics.quarter_car import QuarterCarParams, compute_modal_properties
+
+    modes = compute_modal_properties(QuarterCarParams(**_OVERDAMPED_PARAMS))
+    assert unidentified["damping_ratio"] == pytest.approx(round(float(modes["zeta_s"]), 4))
     assert identified["damping_ratio"] is not None
+    assert identified["damping_ratio"] != unidentified["damping_ratio"]
     assert payload["optimal_parameters"]["c"] == min(frontier, key=lambda row: row["peak_transmissibility"])["c"]

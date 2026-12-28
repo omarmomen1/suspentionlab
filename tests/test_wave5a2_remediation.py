@@ -388,7 +388,18 @@ def test_route_quarter_car_overdamped_serializes_200(monkeypatch):
     })
     assert r.status_code == 200, r.text
     res = r.json()["result"]
-    assert res["zeta_s"] is None and res["zeta_u"] is None
+    # This car's sprung mode is overdamped, and since the modal rework it publishes the ratio its
+    # own quadratic gives (>= 1, exact) instead of withholding a number it can compute. The
+    # unsprung pair belongs to neither mass, so it is still withheld rather than invented.
+    from suspensionlab.physics.quarter_car import (
+        QuarterCarParams as _Params,
+        compute_modal_properties as _modal,
+    )
+
+    solver = _modal(_Params(c=50000.0, c_t=5000.0))
+    assert solver["zeta_s"] is not None and solver["zeta_u"] is None, solver
+    assert res["zeta_s"] == pytest.approx(float(solver["zeta_s"]))
+    assert res["zeta_u"] is None
     assert res["f_n_s"] > 0 and res["f_n_u"] > 0
 
 
