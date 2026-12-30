@@ -106,6 +106,11 @@ function NVHDashboard() {
               Relative trend from a 2-DOF transmissibility model with A-weighting. Not an absolute
               sound-pressure prediction; no cavity or panel model. Use for setup-to-setup comparison only.
             </p>
+            <p data-testid="nvh-path-note" className="text-xs leading-relaxed text-gray-400">
+              The path it models: road, then the tyre as a spring to ground, then the unsprung mass,
+              then the spring in series with the top mount, then the body, with the damper between
+              wheel and body.
+            </p>
           </VerdictRail>
           <StudioCard title="Test conditions" testId="nvh-test-conditions">
             <dl className="space-y-1 text-xs">
