@@ -129,7 +129,7 @@ describe("DamperScope", () => {
   });
 });
 
-describe("DifferenceRibbon, EnvelopePlot, lap-sim", () => {
+describe("DifferenceRibbon and EnvelopePlot", () => {
   it("renders per-corner bars and a total", () => {
     const html = renderToStaticMarkup(h(DifferenceRibbon, { deltas: [{ corner: "T1", delta_s: -0.05 }, { corner: "T2", delta_s: 0.02 }] }));
     expect(html).toContain("T1");
@@ -142,19 +142,6 @@ describe("DifferenceRibbon, EnvelopePlot, lap-sim", () => {
     const html = renderToStaticMarkup(h(EnvelopePlot, { latG: [0.5, 1], longG: [0, 0.2], limits: { latG: 1.4, accelG: 1, brakeG: 1.5 } }));
     expect(html.toLowerCase()).toContain("optimis");
     expect(html).not.toMatch(/Usage by Phase/i);
-  });
-  it("LapDeltaView keeps the >10% mismatch guard", () => {
-    const s = read("components/sim/LapDeltaView.tsx");
-    expect(s).toMatch(/incompatible/i);
-    expect(s).toContain("DifferenceRibbon");
-  });
-  it("lap-sim keeps the fast core solve and has abortable GGV compute", () => {
-    const s = read("app/lap-sim/page.tsx");
-    expect(s).toContain("include_surface: false");
-    expect(s).toContain("AbortController");
-    expect(s).toContain("Compute Setup Grid (21–51 s)");
-    expect(s).not.toContain("Compute GGV Surface");
-    expect(s).toContain("Cancel");
   });
 });
 

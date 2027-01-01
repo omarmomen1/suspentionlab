@@ -76,19 +76,3 @@ describe("the aero model disclosure is served by the product", () => {
     expect(text(html)).toContain("A code span and bold.");
   });
 });
-
-describe("the lap-sim page says which aero model it runs", () => {
-  /**
-   * The lap-sim page cannot be rendered in a unit test without the whole solver harness, so this
-   * checks the copy where it lives. The point is not the wording: it is that a page showing
-   * downforce and balance carries a sentence saying its aero is a constant CL/CD pair with
-   * ride-height sensitivity off, so nobody reads those figures as the ride-height-coupled map.
-   */
-  it("carries the sentence next to the result banners", () => {
-    const page = fs.readFileSync(path.join(root, "app", "lap-sim", "page.tsx"), "utf8");
-    expect(page).toContain('data-testid="lapsim-aero-model-note"');
-    expect(page).toContain("one constant CL/CD pair with ride-height sensitivity off by default");
-    expect(page).toContain("Downforce here does not follow ride height");
-    expect(page).toContain("no\n              figure on this page comes from the ride-height-coupled map");
-  });
-});

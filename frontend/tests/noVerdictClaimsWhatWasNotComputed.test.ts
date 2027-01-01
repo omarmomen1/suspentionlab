@@ -3,15 +3,12 @@
  *
  * The apexsim header's pill put the per-pass speed change on its face, so beside "SEAM NOT CLOSED"
  * the only number a reader saw was a delta of zero, while the 6.66 m/s gap that makes the lap
- * non-cyclic lived in a hover. And the lap-sim page invented a model version, "ApexSim-Contract",
- * whenever the server sent none, which put a badge naming a contract no document defines beside the
- * word CONVERGED.
+ * non-cyclic lived in a hover.
  */
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { modelVersionLabel } from "../lib/lapSimModelVersion";
 
 (globalThis as any).React = React;
 
@@ -84,21 +81,5 @@ describe("the seam pill shows the gap that makes the lap non-cyclic", () => {
     const pill = face.slice(face.indexOf("SEAM NOT CLOSED"));
     // the face carries the gap before it carries the per-pass delta
     expect(pill.indexOf("6.66")).toBeLessThan(pill.indexOf("per pass") === -1 ? Infinity : pill.indexOf("per pass"));
-  });
-});
-
-describe("the lap-sim page does not invent a model version", () => {
-  it("returns nothing when the server sent nothing", () => {
-    expect(modelVersionLabel(undefined)).toBeNull();
-    expect(modelVersionLabel(null)).toBeNull();
-    expect(modelVersionLabel("   ")).toBeNull();
-  });
-
-  it("never names a contract no document defines", () => {
-    expect(modelVersionLabel(undefined)).not.toBe("ApexSim-Contract");
-  });
-
-  it("passes through the version the server did send", () => {
-    expect(modelVersionLabel("ApexSim-QSS-MultiBody-v3.0")).toBe("ApexSim-QSS-MultiBody-v3.0");
   });
 });

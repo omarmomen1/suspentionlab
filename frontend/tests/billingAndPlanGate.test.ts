@@ -383,8 +383,8 @@ describe("PricingPage Gumroad Studio Tiers", () => {
 describe("Landing Page, Offline Fonts, Settings #billing & Env Files", () => {
   it("renders the V2 landing page: hero CTAs, Benchmark Wall, claims ledger and open pricing", () => {
     const html = renderWithAuth(null, React.createElement(HomePage));
-    expect(html).toContain("Launch ApexSim Lap Studio");
-    expect(html).toContain('href="/lap-sim"');
+    expect(html).toContain("Open ApexSim 2.0 Studio");
+    expect(html).toContain('href="/apexsim"');
     expect(html).toContain("Open Kinematics Sandbox");
     expect(html).toContain('href="/kinematics"');
     expect(html).toContain("View Pro &amp; Team Passes ($79/mo)");

@@ -17,7 +17,6 @@ import type { StudioItem } from "./viewMode";
 import {
   APEXSIM_INVENTORY,
   KINEMATICS_INVENTORY,
-  LAPSIM_INVENTORY,
   CORRELATION_INVENTORY,
   EVALUATION_INVENTORY,
 } from "./inventories";
@@ -70,7 +69,6 @@ export const STUDIO_INVENTORIES: Record<string, StudioItem[]> = {
   "half-car": HALF_CAR_INVENTORY,
   investigate: INVESTIGATE_INVENTORY,
   kinematics: KINEMATICS_INVENTORY,
-  "lap-sim": LAPSIM_INVENTORY,
   nvh: NVH_INVENTORY,
   optimize: OPTIMIZE_INVENTORY,
   prerace: PRERACE_INVENTORY,

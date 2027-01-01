@@ -14,8 +14,10 @@ The live paths, and which link each test covers:
     Covered here: the last two links, with the page's own numbers.
 
   lap sim
-    frontend/app/lap-sim/page.tsx  (FSAE EV and GT3 baseline profiles)
-      -> lib/lapSimVehicle.buildLapSimVehicle  (flat payload)
+    no page reaches this path any more. The v1 /lap-sim page and its payload
+    builder (frontend/lib/lapSimVehicle.ts) were removed on 2026-12-27. The
+    payload shape and its two profiles are kept here because the normalizer and
+    vehicle-assembly tests below still run on them.
       -> POST /api/v1/lap-sim/simulate
       -> physics/lap_sim._normalize_to_vehicle_params   [tested directly]
       -> lap_sim_routes._build_vehicle -> LapSimVehicle -> wheel_loads
@@ -89,7 +91,7 @@ LIVE_QCAR = {
 }
 QCAR_PROFILE = dict(profile_type="step", amplitude=0.02, frequency=2.0, duration=6.0)
 
-# frontend/app/lap-sim/page.tsx, FSAE_EV_PROFILE and GT3_BASELINE_PROFILE
+# The two profiles the removed v1 lap page sent (FSAE_EV_PROFILE, GT3_BASELINE_PROFILE)
 LIVE_LAPSIM = {
     "FSAE EV": dict(mass=295, power_kw=80, tire_mu=1.45, brake_bias_front=60, cl=1.85, cd=1.05,
                     aero_balance_front=48, frontal_area=1.05, wheelbase=1.55, cog_dist_front=0.80,
@@ -111,7 +113,7 @@ LIVE_FULLCAR = {
 
 
 def _lap_sim_payload(cfg: dict) -> dict:
-    """The exact dict lib/lapSimVehicle.buildLapSimVehicle sends."""
+    """The exact dict the removed lib/lapSimVehicle.buildLapSimVehicle sent."""
     return {
         "total_mass": cfg["mass"],
         "wheelbase_m": cfg["wheelbase"],
@@ -190,16 +192,6 @@ def test_quarter_car_presets_match_the_page():
     for name, params in LIVE_QCAR.items():
         for key, value in params.items():
             assert seen[name][key] == pytest.approx(value), f"{name}.{key} moved in the page"
-
-
-def test_lap_sim_profiles_match_the_page():
-    """LIVE_LAPSIM must equal the profiles in frontend/app/lap-sim/page.tsx."""
-    text = (REPO / "frontend/app/lap-sim/page.tsx").read_text(encoding="utf-8")
-    for const, name in (("FSAE_EV_PROFILE", "FSAE EV"), ("GT3_BASELINE_PROFILE", "GT3 baseline")):
-        body = _ts_blocks_text(text, f"const {const}", "};")
-        got = _numbers(body)
-        for key, value in LIVE_LAPSIM[name].items():
-            assert got[key] == pytest.approx(value), f"{const}.{key} moved in the page"
 
 
 def _ts_blocks_text(text: str, start_marker: str, end_marker: str) -> str:

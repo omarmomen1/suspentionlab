@@ -1,11 +1,11 @@
 /**
- * What the lap-sim circuits are, said once so both surfaces that offer them say the same thing.
+ * What the reference circuits are, said once so every surface that offers them says the same thing.
  *
- * The preset circuits on /lap-sim and the 3D reference circuits in the Studio rail carry real
+ * The 3D reference circuits in the Studio rail carry real
  * circuit names and real published lengths, and nothing on either surface said the shape behind
- * the name is ours. It is not a survey: `synthesizeTrackGeometry` in the lap-sim page builds the
+ * the name is ours. It is not a survey: the solver builds the
  * centreline from a list of corner radii, and the shipped Spa curve integrates 17.4 degrees short
- * of a closed lap. The radii are published ones (see `lib/championshipCircuits`), but a set of
+ * of a closed lap. The radii are published ones, but a set of
  * published corner radii is not a surveyed centreline, and a lap driven round this shape is not a
  * lap of the circuit it is named after.
  *

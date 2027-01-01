@@ -1,5 +1,9 @@
 # Sprint 2 visuals plan (prep, written against f53b5d0)
 
+> **Note (2026-12-27):** the v1 lap simulator page (`/lap-sim`, `frontend/app/lap-sim/page.tsx`) was removed
+> from the product. ApexSim 2.0 at `/apexsim` is the lap surface, and both `/lap-sim` and `/lapsim` redirect
+> there. References to that page below are kept as the record of what this document audited.
+
 Line numbers are from `f53b5d0` (master after Wave 6 + UI v2 Phases 1-4). Sprint 1 edits `app/page.tsx`, `app/kinematics/page.tsx` and others, so numbers WILL shift. Re-find each anchor by the quoted text, not the number.
 
 Rules that stay true: frontend only, at most one WebGL canvas per route, `next/dynamic(..., { ssr: false })`, replaced by 2D below `lg` (1024 px), missing data renders `EmptyState`, no invented numbers. Single lime accent `#C8F04B`, carbon `#0C0F12`, panel `#13181D`, 1 px hairlines.

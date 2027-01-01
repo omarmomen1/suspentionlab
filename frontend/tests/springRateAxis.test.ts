@@ -98,12 +98,6 @@ describe("pages whose model converts through the motion ratio say so", () => {
     expect(m.QUARTER_CAR_SPRING_RATE_LABEL).toBe("Spring rate (at the spring seat)");
   });
 
-  it("lap sim", async () => {
-    const m: any = await import("../app/lap-sim/page");
-    expect(m.lapSimSpringRateLabel("Front")).toBe("Front Spring Rate (at the spring seat)");
-    expect(m.lapSimSpringRateLabel("Rear")).toBe("Rear Spring Rate (at the spring seat)");
-  });
-
   it("full car", async () => {
     const m: any = await import("../app/full-car/page");
     expect(m.fullCarSpringRateLabel("Front")).toBe("Front Spring Rate (per corner, at the spring seat)");

@@ -1,5 +1,9 @@
 # ApexSim 2.0 build spec
 
+> **Note (2026-12-27):** the v1 lap simulator page (`/lap-sim`, `frontend/app/lap-sim/page.tsx`) was removed
+> from the product. ApexSim 2.0 at `/apexsim` is the lap surface, and both `/lap-sim` and `/lapsim` redirect
+> there. References to that page below are kept as the record of what this document audited.
+
 Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 pages, Nov 27 2026). Build directly from this file. Where a number came from the live app it is marked MEASURED; where it is a target or model estimate it is marked TARGET or ESTIMATE. Nothing here has been shipped.
 
 ## 0. Locked decisions (Omar, Nov 28 2026)

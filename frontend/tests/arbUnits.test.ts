@@ -28,12 +28,6 @@ describe("ARB rate labels", () => {
     expect(src).not.toMatch(/"Rear ARB rate".*unit: "/);
   });
 
-  it("lap-sim setup panel quotes the wheel rate in N/mm", () => {
-    const src = read("../components/sim/LapDeltaView.tsx");
-    expect(src).toContain("N_PER_MM");
-    expect(src).not.toMatch(/(Front|Rear) ARB", key: "(front|rear)_arb", unit: "/);
-  });
-
   it("the handling report keeps the roll stiffness term apart from the wheel rate", () => {
     const report = read("../lib/report/handling.ts");
     expect(report).toContain("ARB_RATE_UNIT");
@@ -45,7 +39,6 @@ describe("ARB rate labels", () => {
       "../lib/report/handling.ts",
       "../components/sim/SetupDiffViewer.tsx",
       "../app/setup-sensitivity/page.tsx",
-      "../components/sim/LapDeltaView.tsx",
     ];
     for (const file of files) {
       const src = read(file);
