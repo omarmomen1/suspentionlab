@@ -205,3 +205,66 @@ def test_the_optimiser_records_why_a_candidate_was_not_ranked(monkeypatch):
     reasons = {row["row_key"]: row for row in out["not_ranked"]}
     assert "UWI_aft_Y" in reasons
     assert "solver divergence" in reasons["UWI_aft_Y"]["reason"]
+
+
+def test_a_report_that_computed_no_confidence_cannot_regain_one():
+    """The zero has to survive every reader downstream, not just the branch that set it.
+
+    The authority layer read `overall_confidence or max(0.10, holdout_r2)`, so a report that
+    said its uncertainty was never computed came back with the holdout score floored at 0.10
+    - a computed-looking number on a report that had just said it had none.
+    """
+    from suspensionlab.physics.ai_engineering_authority import confidence_for_report
+    from suspensionlab.physics.parameter_identification import CalibrationReport
+
+    uncomputed = CalibrationReport(
+        overall_confidence=UNCOMPUTED_CONFIDENCE,
+        holdout_r2=0.62,
+        identifiability_state=IdentifiabilityState.UNCERTAINTY_UNDETERMINED,
+    )
+    assert confidence_for_report(uncomputed) == 0.0
+
+    unidentifiable = CalibrationReport(
+        overall_confidence=0.0,
+        holdout_r2=0.62,
+        identifiability_state=IdentifiabilityState.UNIDENTIFIABLE,
+    )
+    assert confidence_for_report(unidentifiable) == 0.0
+
+    # The fallback stays for a report that never set the field at all: that is a different
+    # thing from a report that says the number was not computed.
+    never_set = CalibrationReport(overall_confidence=0.0, holdout_r2=0.62)
+    assert confidence_for_report(never_set) == 0.62
+
+
+def test_the_motion_ratio_spread_is_labelled_a_prior():
+    """MR's spread is the SD of a stated prior, not a Fisher standard error.
+
+    Averaging it into the twin's mean uncertainty let a prior widen a figure a reader takes
+    as measurement noise, and it left MR looking like the one parameter that survived an
+    inversion that had failed.
+    """
+    from suspensionlab.physics.digital_twin import create_digital_twin_from_calibration
+    from suspensionlab.physics.parameter_identification import CalibrationReport, IdentifiedParameter
+
+    mr = IdentifiedParameter(
+        parameter_name="MR",
+        nominal_value=0.85,
+        calibrated_value=0.85,
+        delta_pct=0.0,
+        confidence=MR_PRIOR_CONFIDENCE,
+        units="-",
+        std_error=0.1732,
+        ci_95_lower=0.85 - 1.96 * 0.1732,
+        ci_95_upper=0.85 + 1.96 * 0.1732,
+        t_statistic=0.0,
+        is_identifiable=False,
+        identifiability_state=IdentifiabilityState.UNIDENTIFIABLE,
+    )
+    report = CalibrationReport(calibrated_parameters=[mr], overall_confidence=0.0,
+                               holdout_r2=0.62, total_telemetry_samples=400)
+    twin = create_digital_twin_from_calibration(report, nominal_setup={"MR": 0.85})
+    assert twin.calibration_result.parameter_uncertainties["MR"]["spread_kind"] == "prior"
+    # 0.1732 / 0.85 is 20.4 percent; if it were averaged in, the twin's own uncertainty
+    # would carry it. With only MR present and no Fisher spread, there is no mean at all.
+    assert twin.uncertainty_pct is None
