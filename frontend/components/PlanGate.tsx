@@ -122,7 +122,7 @@ export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string
  * docs/ui-copy-rules.md, which also covers why a string may only be as specific as the state behind it.
  */
 const UPGRADE_CTA_CLASS =
-  "inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors";
+  "inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:brightness-110 text-carbon border border-signal text-xs font-bold tracking-wide transition-colors";
 
 /**
  * The upgrade button. It links out to Gumroad only when the resolver returned a
@@ -216,7 +216,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
           <Link
             href={signIn}
             data-testid="plan-gate-session-ended-signin"
-            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:bg-[#d6f56e] transition-colors"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:brightness-110 transition-colors"
           >
             Sign in again
           </Link>
@@ -245,7 +245,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
         <button
           type="button"
           onClick={() => void retryEntitlement()}
-          className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:bg-[#d6f56e] transition-colors"
+          className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:brightness-110 transition-colors"
         >
           Check again
         </button>
@@ -319,7 +319,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
           {feature && <p className="text-xs text-gray-300 mb-1">{feature}</p>}
           <p className="text-xs text-gray-400 mb-3 text-center max-w-[200px]">{copy.desc}</p>
           <Link href="/pricing"
-            className="text-xs font-bold px-3 py-1.5 bg-signal text-carbon border border-signal rounded-lg hover:bg-[#d6f56e] transition-colors">
+            className="text-xs font-bold px-3 py-1.5 bg-signal text-carbon border border-signal rounded-lg hover:brightness-110 transition-colors">
             Upgrade Plan
           </Link>
         </div>

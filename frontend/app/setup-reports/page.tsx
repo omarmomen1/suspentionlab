@@ -182,7 +182,7 @@ export default function SetupReportsPage() {
               href={REPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:brightness-110 transition-colors"
             >
               Order a report · EUR 300 <ArrowRight size={16} />
             </a>
@@ -372,7 +372,7 @@ export default function SetupReportsPage() {
               href={SNAPSHOT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors mt-5"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:brightness-110 transition-colors mt-5"
             >
               Get the EUR 40 check <ArrowRight size={16} />
             </a>
@@ -395,7 +395,7 @@ export default function SetupReportsPage() {
                   href={REPORT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors mt-5"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-signal text-carbon font-bold border border-signal hover:brightness-110 transition-colors mt-5"
                 >
                   Order the single report <ArrowRight size={16} />
                 </a>
@@ -418,7 +418,7 @@ export default function SetupReportsPage() {
                   href={PACK_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors mt-5"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-signal text-carbon font-bold border border-signal hover:brightness-110 transition-colors mt-5"
                 >
                   Order the three-report pack <ArrowRight size={16} />
                 </a>
@@ -476,7 +476,7 @@ export default function SetupReportsPage() {
               href={REPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:brightness-110 transition-colors"
             >
               Order a report · EUR 300 <ArrowRight size={16} />
             </a>

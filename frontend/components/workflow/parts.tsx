@@ -13,7 +13,7 @@ import { ReactNode } from "react";
 export const BTN =
   "inline-flex items-center justify-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1 text-xs text-gray-200 hover:border-signal hover:text-signal disabled:opacity-40 disabled:hover:border-hairline disabled:hover:text-gray-200";
 export const BTN_PRIMARY =
-  "inline-flex items-center justify-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110 disabled:opacity-50";
 export const INPUT =
   "w-full rounded border border-hairline bg-carbon px-2 py-1 font-mono text-xs text-gray-100 focus:border-signal focus:outline-none";
 

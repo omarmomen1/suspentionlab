@@ -1104,7 +1104,7 @@ the badge for where its current value came from. &quot;Roll
                 type="button"
                 data-testid="handling-reset-apply"
                 onClick={() => { reset(); setResetConfirmOpen(false); }}
-                className="rounded-lg border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]"
+                className="rounded-lg border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110"
               >
                 Reset to the generic example
               </button>

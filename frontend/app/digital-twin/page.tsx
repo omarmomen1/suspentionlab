@@ -452,7 +452,7 @@ export default function DigitalTwinPage() {
                 </div>
                 <Link
                   href="/correlation"
-                  className="shrink-0 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:bg-[#d6f56e] text-carbon border border-signal rounded-lg transition-colors flex items-center gap-2"
+                  className="shrink-0 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:brightness-110 text-carbon border border-signal rounded-lg transition-colors flex items-center gap-2"
                 >
                   <span>Investigate in Correlation Cockpit</span>
                   <ArrowRight className="w-4 h-4" />
@@ -745,7 +745,7 @@ export default function DigitalTwinPage() {
                   <div className="flex items-center gap-2 shrink-0">
                     <Link
                       href="/auth/login"
-                      className="px-3 py-1.5 rounded-lg bg-signal hover:bg-[#d6f56e] text-carbon text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                      className="px-3 py-1.5 rounded-lg bg-signal hover:brightness-110 text-carbon text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
                       Sign In
                     </Link>
                     <Link
@@ -792,7 +792,7 @@ export default function DigitalTwinPage() {
               <button
                 onClick={handleAnalyse}
                 disabled={!file || isAnalysing}
-                className="flex items-center space-x-2 bg-signal hover:bg-[#d6f56e] text-carbon border border-signal px-6 py-2.5 rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ml-auto"
+                className="flex items-center space-x-2 bg-signal hover:brightness-110 text-carbon border border-signal px-6 py-2.5 rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ml-auto"
               >
                 {isAnalysing ? (
                   <>

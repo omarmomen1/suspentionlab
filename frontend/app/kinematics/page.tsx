@@ -1789,7 +1789,7 @@ export default function KinematicsPage() {
                 <div className="bg-[#13181D] border border-white/10 p-4" data-testid="workspace-mr-field-card">
                   <div className="flex flex-wrap items-center gap-3 mb-2">
                     <h3 className="text-xs uppercase tracking-wide text-[#8a909a] m-0">Motion-ratio field MR(bump, steer)</h3>
-                    <button type="button" onClick={() => computeMrField(newKinematicsRun())} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:bg-[#d6f56e] disabled:opacity-40">
+                    <button type="button" onClick={() => computeMrField(newKinematicsRun())} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:brightness-110 disabled:opacity-40">
                       {mrFieldBusy ? "Computing" : "Compute MR Field"}
                     </button>
                     <label className="text-xs text-[#8a909a] flex items-center gap-1">
@@ -2050,7 +2050,7 @@ export default function KinematicsPage() {
                 <div className="bg-[#13181D] border border-white/10 p-4" data-testid="mr-field-card">
                   <div className="flex flex-wrap items-center gap-3 mb-2">
                     <h3 className="text-xs uppercase tracking-wide text-[#8a909a] m-0">Motion-ratio field MR(bump, steer)</h3>
-                    <button type="button" onClick={() => computeMrField(newKinematicsRun())} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:bg-[#d6f56e] disabled:opacity-40">
+                    <button type="button" onClick={() => computeMrField(newKinematicsRun())} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:brightness-110 disabled:opacity-40">
                       {mrFieldBusy ? "Computing" : "Compute MR Field"}
                     </button>
                     <label className="text-xs text-[#8a909a] flex items-center gap-1">

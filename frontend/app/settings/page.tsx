@@ -393,7 +393,7 @@ export default function SettingsPage() {
                     {plan !== "ENTERPRISE" && (
                       <Link href="/pricing"
                         className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl
-                          hover:bg-[#d6f56e] transition-colors shrink-0">
+                          hover:brightness-110 transition-colors shrink-0">
                         Upgrade
                       </Link>
                     )}
@@ -426,7 +426,7 @@ export default function SettingsPage() {
                         <button
                           onClick={activateLicense}
                           disabled={activatingLicense || !gumroadKey.trim()}
-                          className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl hover:bg-[#d6f56e] transition-colors disabled:opacity-40 flex items-center gap-1.5"
+                          className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl hover:brightness-110 transition-colors disabled:opacity-40 flex items-center gap-1.5"
                         >
                           {activatingLicense ? <Loader2 size={12} className="animate-spin" /> : <Key size={12} />}
                           Verify Key
@@ -451,7 +451,7 @@ export default function SettingsPage() {
                     <Key size={32} className="mx-auto text-zinc-300 mb-3" />
                     <p className="text-sm text-zinc-400 mb-4">API key access requires the Pro or Enterprise plan.</p>
                     <Link href="/pricing"
-                      className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl hover:bg-[#d6f56e] transition-colors">
+                      className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl hover:brightness-110 transition-colors">
                       Upgrade to Pro
                     </Link>
                   </div>
@@ -494,7 +494,7 @@ export default function SettingsPage() {
                           placeholder:text-zinc-300 focus:outline-none focus:border-signal/60 transition-all" />
                       <button onClick={createKey} disabled={creatingKey || !newKeyName.trim()}
                         className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl
-                          hover:bg-[#d6f56e] transition-colors disabled:opacity-40 flex items-center gap-1.5">
+                          hover:brightness-110 transition-colors disabled:opacity-40 flex items-center gap-1.5">
                         {creatingKey ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
                         Create
                       </button>

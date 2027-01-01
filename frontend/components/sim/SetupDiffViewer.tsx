@@ -381,7 +381,7 @@ export default function SetupDiffViewer({
           {onSelectRun && (
             <button
               onClick={() => onSelectRun(runB)}
-              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:bg-[#d6f56e] flex items-center gap-1.5 transition-colors"
+              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:brightness-110 flex items-center gap-1.5 transition-colors"
             >
               Set {runB} as Active
               <ChevronRight size={13} />

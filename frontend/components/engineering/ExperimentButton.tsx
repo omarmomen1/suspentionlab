@@ -46,7 +46,7 @@ export default function ExperimentButton({
   }[size];
 
   const variantClasses = {
-    primary: "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]",
+    primary: "bg-signal text-carbon border border-signal hover:brightness-110",
     secondary: "bg-black/30 hover:bg-black/30 text-signal border border-signal/40",
     danger: "bg-rose-950/60 hover:bg-rose-900/60 text-rose-200 border border-rose-500/40",
   }[variant];

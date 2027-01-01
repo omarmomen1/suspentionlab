@@ -458,7 +458,7 @@ export default function EngineeringErrorDisplay({
             <button
               onClick={onRetry}
               data-testid="engineering-error-network-retry"
-              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:bg-[#d6f56e] flex items-center gap-1.5 transition-colors"
+              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:brightness-110 flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw size={13} />
               Retry
@@ -714,7 +714,7 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
           {onRetry && (
             <button
               onClick={onRetry}
-              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:bg-[#d6f56e] flex items-center gap-1.5 transition-colors"
+              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:brightness-110 flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw size={13} />
               Retry Simulation

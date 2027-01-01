@@ -48,7 +48,7 @@ const PLANS = [
     ],
     cta: "Activate License Key →",
     ctaHref: "/settings#billing",
-    ctaStyle: "bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e]",
+    ctaStyle: "bg-signal text-carbon font-bold border border-signal hover:brightness-110",
     icon: Shield,
   },
   {
@@ -274,7 +274,7 @@ export default function PricingPage() {
           <p className="text-zinc-400 mb-8">Our team of engineers is happy to walk you through the right plan for your use case.</p>
           <Link href="mailto:omarmomen685@gmail.com"
             className="inline-flex items-center gap-2 px-6 py-3 bg-signal text-carbon border border-signal font-bold rounded-xl
-              hover:bg-[#d6f56e] transition-colors">
+              hover:brightness-110 transition-colors">
             Talk to an Engineer <ArrowRight size={16} />
           </Link>
         </div>

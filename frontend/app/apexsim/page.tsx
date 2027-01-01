@@ -706,7 +706,7 @@ export default function ApexSimStudioPage() {
             </span>
             <Link
               href={user ? "/pricing" : "/auth/login"}
-              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:bg-[#d6f56e]"
+              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:brightness-110"
             >
               {user ? "Upgrade to PRO" : "Sign In"}
             </Link>

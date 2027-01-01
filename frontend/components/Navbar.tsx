@@ -294,7 +294,7 @@ export default function Navbar() {
               className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap border ${
                 pathname === STUDIO_PRICING_CTA.href
                   ? "bg-signal text-carbon border-signal"
-                  : "bg-signal text-carbon border-signal hover:bg-[#d6f56e]"
+                  : "bg-signal text-carbon border-signal hover:brightness-110"
               }`}
             >
               <span>{STUDIO_PRICING_CTA.label}</span>
