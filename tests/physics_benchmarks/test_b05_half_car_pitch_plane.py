@@ -322,8 +322,13 @@ def test_b05_unilateral_tire_load_never_goes_negative(record):
             "Lowest normal load of either axle during the 80 mm dip at 20 m/s - the rear, which is "
             "the lower of the two at both depths. The floor is zero: the check is that unilateral "
             "contact never goes negative, and that the liftoff flag agrees with an axle actually "
-            "reaching zero. A lower figure is more load transfer over the same dip, not a worse "
-            "solver."
+            "reaching zero. A lower figure is deeper dynamic tyre unloading over a sharper dip, "
+            "0.25 s rather than 0.35 s, not a worse solver."
+        ),
+        supersedes=(
+            "Re-baselined from 3428.34 N (pin 0c02930b) in #841: prior runs held pothole duration "
+            "at 0.35 s (1.43 Hz) regardless of requested frequency; 2365.24 N is the true 2 Hz "
+            "(0.25 s) response."
         ),
     )
 

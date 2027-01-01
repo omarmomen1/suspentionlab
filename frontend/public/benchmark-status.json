@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "generated_by": "scripts/generate_benchmark_status.py",
-  "git_sha": "327bb2aef1082333f851f0bd1d79acdfa9313dda",
-  "generated_at": "2026-12-28T11:39:10+00:00",
+  "git_sha": "86a52772e98e0870897ec1eade0945cef3352b3f",
+  "generated_at": "2027-01-01T23:17:36+00:00",
   "pytest_exit_code": 0,
   "scope_note": "Solver self-consistency benchmarks against exact analytical references. Not a validation against measured vehicle data.",
   "benchmarks": [
@@ -215,7 +215,8 @@
           "tolerance": {
             "min_fz_floor_n": 0.0
           },
-          "reference": "Lowest normal load of either axle during the 80 mm dip at 20 m/s - the rear, which is the lower of the two at both depths. The floor is zero: the check is that unilateral contact never goes negative, and that the liftoff flag agrees with an axle actually reaching zero. A lower figure is more load transfer over the same dip, not a worse solver."
+          "reference": "Lowest normal load of either axle during the 80 mm dip at 20 m/s - the rear, which is the lower of the two at both depths. The floor is zero: the check is that unilateral contact never goes negative, and that the liftoff flag agrees with an axle actually reaching zero. A lower figure is deeper dynamic tyre unloading over a sharper dip, 0.25 s rather than 0.35 s, not a worse solver.",
+          "supersedes": "Re-baselined from 3428.34 N (pin 0c02930b) in #841: prior runs held pothole duration at 0.35 s (1.43 Hz) regardless of requested frequency; 2365.24 N is the true 2 Hz (0.25 s) response."
         }
       ]
     }
