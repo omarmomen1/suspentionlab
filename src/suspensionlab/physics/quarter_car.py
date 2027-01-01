@@ -507,6 +507,7 @@ def compute_modal_properties(p: QuarterCarParams) -> dict:
     }
 
     # --- oscillatory modes: one share per conjugate pair -------------------------------------
+    mixed_pair_unassigned = False
     for k in range(0, len(complex_idx) - 1, 2):
         i, j = complex_idx[k], complex_idx[k + 1]
         s_i = _share_sprung(eigvecs, i)
@@ -533,17 +534,31 @@ def compute_modal_properties(p: QuarterCarParams) -> dict:
             elif (1.0 - s_i) >= MIXED_MODE_SHARE_MIN:
                 mass = "unsprung"
         if mass is None:
-            # Belongs to neither mass: no ratio for either, and the share says why.
+            # Belongs to neither mass: no ratio for either, and the share says why. In the mixed
+            # regime that withholds the overdamped mass's ratio too - see mixed_pair_unassigned
+            # below - because modal coupling is a property of the whole system, so publishing one
+            # mass while the other is unassignable would be a claim about a mode this run could
+            # not separate.
             status["sprung"] = MODE_NOT_SEPARABLE
             status["unsprung"] = MODE_NOT_SEPARABLE
             share["sprung"] = share["unsprung"] = float(s_i)
+            mixed_pair_unassigned = True
             continue
         zeta[mass] = -lam.real / abs(lam)
         share[mass] = float(s_i if mass == "sprung" else 1.0 - s_i)
         wn[mass] = float(abs(lam))
 
     # --- one overdamped mode: its two real roots are the roots of one quadratic --------------
-    if len(real_idx) == 2:
+    if len(real_idx) == 2 and mixed_pair_unassigned:
+        # The mixed regime, and the oscillating pair belongs to neither mass. Both ratios are
+        # withheld: a per-mass ratio is a statement about a mode, and this run could not say
+        # which mass owns the one that is still oscillating. Above the gate both are published.
+        # The share already published is the oscillating pair's, which is the evidence for the
+        # withholding. The overdamped mode's own share is not published: there is no ratio beside
+        # it to read it against.
+        status["sprung"] = MODE_NOT_SEPARABLE
+        status["unsprung"] = MODE_NOT_SEPARABLE
+    elif len(real_idx) == 2:
         slow, fast = real_idx
         s_slow = _share_sprung(eigvecs, slow)
         mass = None

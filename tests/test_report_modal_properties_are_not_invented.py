@@ -98,28 +98,27 @@ def _db_returning(*results):
 
 
 @pytest.mark.asyncio
-async def test_an_overdamped_run_reports_the_ratio_its_own_quadratic_gives():
-    """The premise changed; the guard did not.
+async def test_an_overdamped_run_reports_no_ratio_when_the_pair_belongs_to_neither_mass():
+    """The premise changed twice; the guard did not.
 
-    This run's sprung mode is overdamped. It used to report no ratio at all, which was the honest
-    answer while the engine could not tell an overdamped mode from an unidentified one. The modal
-    rework reads the ratio off the mode's own quadratic - (w_slow + w_fast) / (2 sqrt(w_slow
-    w_fast)), which is >= 1 and needs no threshold - so the report now prints that number.
+    This run's sprung mode is overdamped and the only oscillation left belongs to neither mass.
+    The modal rework first read the overdamped mode's ratio off its own quadratic; the ruling
+    that followed is that in the mixed regime the coupling is a property of the whole system, so
+    neither mass gets a ratio when the pair cannot be assigned. The report therefore prints no
+    number, and says why.
 
-    What it still must never print is the number #420 was written for: c / (2 sqrt(k_s m_s)),
-    which ignores the motion ratio and the coupled mode.
+    What it must never print, on any of those premises, is c / (2 sqrt(k_s m_s)): the number #420
+    was written for, which ignores the motion ratio and the coupled mode.
     """
     run = _run("RUN-000191", OVERDAMPED_C)
     hydrated = await report_service.hydrate_engineering_report(_db_returning(run), "RUN-000191")
 
     modes = _solver_modes(OVERDAMPED_C)
-    assert modes["zeta_s"] is not None and modes["zeta_s"] >= 1.0, modes
-    assert hydrated["result"]["zeta_s"] == pytest.approx(round(float(modes["zeta_s"]), 4))
+    assert modes["zeta_s"] is None and modes["mode_status_s"] == "MODE_NOT_SEPARABLE", modes
+    assert hydrated["result"]["zeta_s"] is None
 
     damping = hydrated["metrics"]["Damping Ratio"]
-    assert damping == f"{round(float(modes['zeta_s']), 4):.4f}", (
-        f"the report must print the solver's own ratio: {damping!r}"
-    )
+    assert damping == "not reported: the remaining oscillation belongs to neither mass", damping
     assert "1.3606" not in damping, "the report still prints c/(2*sqrt(k_s*m_s)) as the damping ratio"
 
 
@@ -129,10 +128,10 @@ async def test_an_overdamped_run_reports_the_solvers_wheel_hop_frequency():
     hydrated = await report_service.hydrate_engineering_report(_db_returning(run), "RUN-000192")
 
     modes = _solver_modes(OVERDAMPED_C)
-    # The sprung mode is overdamped and now carries its quadratic's ratio; the unsprung pair at
-    # this damping rate belongs to neither mass, so its ratio is withheld with a status rather
-    # than invented - which is the half of this test that still bites.
-    assert modes["zeta_s"] is not None, "this run's sprung mode has a ratio to report"
+    # The pair at this damping rate belongs to neither mass, so both ratios are withheld with a
+    # status rather than invented - and the frequencies are still the solver's own, which is the
+    # half of this test that bites.
+    assert modes["zeta_s"] is None and modes["mode_status_s"] == "MODE_NOT_SEPARABLE", modes
     assert modes["zeta_u"] is None and modes["mode_status_u"] == "MODE_NOT_SEPARABLE", modes
     assert hydrated["result"]["f_n_u"] == pytest.approx(round(float(modes["f_n_u"]), 3)), (
         "the wheel-hop frequency must be the solver's, not the 11.2 Hz literal"

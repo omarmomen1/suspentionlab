@@ -104,21 +104,23 @@ class TestBothModesOscillate:
 
 
 class TestOneModeIsOverdamped:
-    def test_the_sprung_mode_publishes_its_quadratic_ratio_and_both_time_constants(self):
+    def test_both_ratios_are_withheld_when_the_pair_belongs_to_neither_mass(self):
+        """Coupling is a property of the whole system, so the overdamped mass goes too.
+
+        The overdamped mode's own share is decisive here, and it is still withheld: this run
+        could not say which mass owns the mode that is oscillating, and a per-mass ratio is a
+        statement about a mode. Publishing one mass beside an unassignable pair would be a claim
+        about a mode the run could not separate.
+        """
         r = Roots(CASE_2)
-        slow, fast = r.real_idx
+        pair = r.complex_idx[0]
         m = _modes(CASE_2)
 
-        # The ratio is the arithmetic mean of the two root magnitudes over their geometric mean,
-        # so it is >= 1 by AM-GM: the mode is at least critically damped by construction, which is
-        # why no bound is asserted here.
-        arithmetic = (abs(r.w[slow]) + abs(r.w[fast])) / 2.0
-        geometric = np.sqrt(abs(r.w[slow]) * abs(r.w[fast]))
-        assert m["zeta_s"] == pytest.approx(arithmetic / geometric, abs=1e-9)
-        assert m["zeta_s"] == pytest.approx(r.quadratic_ratio(), abs=1e-9)
-        assert m["tau_s_slow"] == pytest.approx(r.tau(slow), abs=1e-12)
-        assert m["tau_s_fast"] == pytest.approx(r.tau(fast), abs=1e-12)
-        assert m["mode_share_s"] == pytest.approx(r.share(slow), abs=1e-9)
+        assert m["zeta_s"] is None
+        assert m["mode_status_s"] == MODE_NOT_SEPARABLE
+        assert "tau_s_slow" not in m and "tau_s_fast" not in m
+        # The share published is the oscillating pair's: it is the evidence for the withholding.
+        assert m["mode_share_s"] == pytest.approx(r.share(pair), abs=1e-9)
 
     def test_the_pair_that_belongs_to_neither_mass_is_withheld_and_says_so(self):
         r = Roots(CASE_2)

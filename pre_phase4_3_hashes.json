@@ -61,7 +61,7 @@
         "src/suspensionlab/physics/post_track_loop.py": "6604832e6dc89b86eda4168a94093daf8d42aea7396c57449726cd397e99bb8d",
         "src/suspensionlab/physics/powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
         "src/suspensionlab/physics/provenance.py": "199b89bad2fcd7335a8c52216d2b10608c15206cd16092ced17140d3113a0986",
-        "src/suspensionlab/physics/quarter_car.py": "fb86cd327f7507656d82c29c9a9a0b98eced2345eb35548d06dcb074085880aa",
+        "src/suspensionlab/physics/quarter_car.py": "6991b555f75ce33e54241c8801792f86fa0c0836b662636d822cefe44e999b50",
         "src/suspensionlab/physics/race_engineer_decision.py": "beae6cb808070c0a5f3ece5d4bcd2fd9f95db297ab07550b543c83ce2f94d3d7",
         "src/suspensionlab/physics/residual_analysis.py": "8df8977bf02666dea7040a804da04fb0f543339a93f6125d3bc31c716408e55d",
         "src/suspensionlab/physics/ride_frequency_targets.py": "18334e3fbbe6fa3902c3a7a788f444ab8b25c8b0d4f737d68f8f57d876b33794",

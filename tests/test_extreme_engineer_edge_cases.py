@@ -182,9 +182,13 @@ def test_quarter_car_zero_and_extreme_damping():
         assert modal["f_n_s"] > 0.5
         assert modal["f_n_u"] > 5.0
         # Wave 5A-2: an overdamped (real-pole) system reports zeta=None plus an explicit
-        # mode_status instead of a fabricated damping ratio; finite values are still sane.
+        # mode_status instead of a fabricated damping ratio; finite values are still sane. The
+        # status says which kind of absence it is: no sprung pair at all, or a mixed regime whose
+        # surviving oscillation belongs to neither mass, where both masses are withheld.
         if modal["zeta_s"] is None:
-            assert modal.get("mode_status_s") == "OVERDAMPED_OR_UNIDENTIFIED"
+            assert modal.get("mode_status_s") in ("OVERDAMPED_OR_UNIDENTIFIED", "MODE_NOT_SEPARABLE"), (
+                modal.get("mode_status_s")
+            )
         else:
             assert modal["zeta_s"] >= 0.0
             assert not math.isnan(modal["zeta_s"])

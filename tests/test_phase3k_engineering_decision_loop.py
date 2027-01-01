@@ -428,20 +428,20 @@ async def test_batch_simulation_keeps_unidentified_damping_ratio_null(async_test
         experiment_code="EXP-NONE", simulation_number=17, params=_OVERDAMPED_PARAMS,
     )
     result = payload["result"]
-    # This car's sprung mode is overdamped. Since the modal rework it publishes the ratio its own
-    # quadratic gives rather than withholding it, and the value is the solver's own, not a
-    # formula the report invented. The unsprung pair belongs to neither mass and stays null.
+    # This car's sprung mode is overdamped and its oscillating pair belongs to neither mass. In
+    # the mixed regime the coupling is a property of the whole system, so neither mass gets a
+    # ratio: the run reports no damping ratio at all rather than one computed for half a mode.
     from suspensionlab.physics.quarter_car import QuarterCarParams, compute_modal_properties
 
     modes = compute_modal_properties(QuarterCarParams(**_OVERDAMPED_PARAMS))
-    assert modes["zeta_s"] is not None and modes["zeta_u"] is None, modes
-    assert result["damping_ratio"] == pytest.approx(round(float(modes["zeta_s"]), 4))
-    assert result.get("mode_status_s") is None
+    assert modes["zeta_s"] is None and modes["zeta_u"] is None, modes
+    assert modes["mode_status_s"] == "MODE_NOT_SEPARABLE"
+    assert result["damping_ratio"] is None
+    assert result.get("mode_status_s") == "MODE_NOT_SEPARABLE"
     stored = await async_test_db.get(SimulationRun, uuid.UUID(payload["id"]))
     await async_test_db.refresh(stored)
-    # The stored record carries the ratio this run published, not a null: the same run, written
-    # down. The value itself is pinned above against the solver's own quadratic.
-    assert stored.result["damping_ratio"] is not None
+    # The stored record carries the same absence: the run, written down.
+    assert stored.result["damping_ratio"] is None
 
 
 @pytest.mark.asyncio
@@ -455,12 +455,13 @@ async def test_batch_optimization_keeps_unidentified_trial_and_ranks_by_transmis
     frontier = stored.pareto_frontier
     unidentified = next(row for row in frontier if row["c"] == _OVERDAMPED_PARAMS["c"])
     identified = next(row for row in frontier if row is not unidentified)
-    # The overdamped end of the sweep still ranks by transmissibility, and it now carries the
-    # ratio its own quadratic gives instead of a null. What it must never carry is an invented one.
+    # The overdamped end of the sweep still ranks by transmissibility, and it carries no damping
+    # ratio at all: its oscillating pair belongs to neither mass, so the mixed regime is too
+    # coupled to assign one per mass. What it must never carry is an invented one.
     from suspensionlab.physics.quarter_car import QuarterCarParams, compute_modal_properties
 
     modes = compute_modal_properties(QuarterCarParams(**_OVERDAMPED_PARAMS))
-    assert unidentified["damping_ratio"] == pytest.approx(round(float(modes["zeta_s"]), 4))
+    assert modes["zeta_s"] is None and modes["mode_status_s"] == "MODE_NOT_SEPARABLE"
+    assert unidentified["damping_ratio"] is None
     assert identified["damping_ratio"] is not None
-    assert identified["damping_ratio"] != unidentified["damping_ratio"]
     assert payload["optimal_parameters"]["c"] == min(frontier, key=lambda row: row["peak_transmissibility"])["c"]
