@@ -472,7 +472,10 @@ class VehicleTruthManifest(BaseModel):
                 "ride_height_dependence": True,
                 "badge": AERO_BADGE_ESTIMATE if estimate else (AERO_BADGE_MEASURED if measured_map else AERO_BADGE_SUPPLIED),
                 "note": (
-                    "ride-height aero map flagged as an unmeasured estimate, not wind-tunnel or CFD data"
+                    "Ride-height aero map: front and rear lift coefficient interpolated on a two-axis "
+                    "ride-height grid, tagged an unmeasured estimate, not measured wind-tunnel or CFD data. "
+                    "Drag area is not mapped, and ride heights outside the grid refuse the run rather than "
+                    "extrapolate. Full disclosure: /docs/aero-model"
                     if estimate
                     else "ride-height aero map supplied by the caller; ApexSim does not verify its source"
                 ),

@@ -6,15 +6,19 @@ and the bump-stop margin the same run carries (``:796``). The datum and its prov
 the vehicle manifest the run was given, so a preset that changes its assumption changes this notice
 without anyone editing a sentence.
 
-That matters because ApexSim's aero has no ride-height dependence to bound: the lap engine reads one
-fixed lift-area coefficient per axle (``aero_cla_front_m2`` / ``aero_cla_rear_m2``) and multiplies it
-by dynamic pressure. There is no aero map on this path and therefore no aero-map domain, floor or
-ceiling to quote here. The earlier version of this module quoted the 14-DOF map's 20 mm floor and its
-30 mm datum; both belonged to a different model and neither is used now.
+That matters because the aero this module sits beside has two shapes and neither carries a floor this
+module could quote. On the default path the lap engine reads one fixed lift-area coefficient per axle
+(``aero_cla_front_m2`` / ``aero_cla_rear_m2``) and multiplies it by dynamic pressure, so there is no
+ride-height dependence to bound. When the manifest supplies a ride-height aero map the engine does
+evaluate it (``lap_engine.py:403``) and refuses the run when the converged ride heights leave the grid
+(``lap_engine.py:950-953``), but the grid is the map's own and arrives with the run. The earlier
+version of this module quoted the 14-DOF map's 20 mm floor and its 30 mm datum; both belonged to a
+different model and neither is used now.
 
 So the honest statement this module supports is: these are the heights the lap ran at, the datum
-behind them is an assumption, the aero number cannot respond to them, and the bump-stop margin is
-the one quantity on this surface that is measured and that changes with ride height.
+behind them is an assumption, the aero number responds to them only when the manifest supplied a
+map, and the bump-stop margin is the one quantity on this surface that is measured and that changes
+with ride height.
 """
 
 from __future__ import annotations

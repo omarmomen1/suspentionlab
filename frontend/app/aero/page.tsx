@@ -105,7 +105,7 @@ export default function AeroPage() {
   ) : solved && res ? (
     <p className="text-xs leading-relaxed text-gray-300">{res.lap_time_effect ? `${res.lap_time_effect}.` : ""} {res.model}</p>
   ) : (
-    <p className="text-xs leading-relaxed text-gray-400">Not run. Enter your front and rear ride-height map and the operating points, then plot. The map is interpolated, never extended past its edges, and no lap time is derived from it here.</p>
+    <p className="text-xs leading-relaxed text-gray-400">Not run. Enter your front and rear ride-height map and the operating points, then plot. The map is interpolated linearly between the grid nodes you gave, never extended past its edges, and no lap time is derived from it here.</p>
   );
 
   return (
