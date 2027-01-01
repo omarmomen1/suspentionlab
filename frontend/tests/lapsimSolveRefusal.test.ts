@@ -10,9 +10,6 @@
 import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import fs from "node:fs";
-import path from "node:path";
-
 (globalThis as any).React = React;
 
 import RefusalBanner from "../components/solve/RefusalBanner";
@@ -102,10 +99,4 @@ describe("the lap-sim page reads the refusal the API sends", () => {
     expect(shown).toContain("The values on this page are from the last run, not a new one.");
   });
 
-  it("is wired into the page, and the JSON stringifier is gone", () => {
-    const page = fs.readFileSync(path.join(__dirname, "..", "app", "lap-sim", "page.tsx"), "utf8");
-    expect(page).toContain('testId="lapsim-solve-refused"');
-    expect(page).toContain("problemFromResponse");
-    expect(page).not.toContain("JSON.stringify(errJson.detail)");
-  });
 });

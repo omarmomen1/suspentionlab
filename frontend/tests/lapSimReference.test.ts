@@ -1,6 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   CIRCUIT_REFERENCES,
   MODEL_NOTE,
@@ -11,9 +9,6 @@ import {
   referenceCardFor,
   referenceFor,
 } from "../lib/lapSimReference";
-
-const root = join(__dirname, "..");
-const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 describe("reference lap times", () => {
   it("formats the published laps the way the page formats a simulated lap", () => {
@@ -136,33 +131,5 @@ describe("what the card renders, per circuit", () => {
     for (const id of ["spa", "silverstone", "monza", "fsae_michigan"]) {
       expect(referenceCardFor(id).note).toContain("quasi-steady");
     }
-  });
-});
-
-describe("the lap-sim page renders the reference card", () => {
-  it("mounts the card with the selected circuit, and in custom mode with no published time", () => {
-    const page = read("app/lap-sim/page.tsx");
-    expect(page).toContain("<ReferenceLapCard");
-    expect(page).toContain("circuitId={selectedCircuitId}");
-    expect(page).toContain('custom={trackInputTab !== "preset"}');
-  });
-
-  it("keeps the four circuits the reference table covers", () => {
-    // The table moved out of the page and into lib/championshipCircuits. The intent is
-    // unchanged: the page must offer these four circuits, so it must use that table.
-    const page = read("app/lap-sim/page.tsx");
-    const circuits = read("lib/championshipCircuits.ts");
-    expect(page).toContain("CHAMPIONSHIP_CIRCUITS");
-    for (const id of ["spa", "silverstone", "monza", "fsae_michigan"]) {
-      expect(circuits).toContain(`id: "${id}"`);
-    }
-  });
-
-  it("renders the note from the card model, inside the card, beside the time", () => {
-    const card = read("components/lapSim/ReferenceLapCard.tsx");
-    expect(card).toContain("referenceCardFor");
-    expect(card).toContain("{card.note}");
-    expect(card).toContain('data-testid="lap-sim-reference-note"');
-    expect(card).toContain('data-testid="lap-sim-reference-time"');
   });
 });

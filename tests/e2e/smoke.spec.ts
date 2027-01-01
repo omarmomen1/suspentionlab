@@ -4,14 +4,14 @@ import { test, expect, Page } from '@playwright/test';
 /**
  * smoke.spec.ts (Wave 6, prompt section 3)
  * E2E smoke gate: sign-in, desktop + 390px mobile nav, and the core solver
- * routes (/kinematics, /quarter-car, /lap-sim, /cae, /investigate) plus
+ * routes (/kinematics, /quarter-car, /apexsim, /cae, /investigate) plus
  * /report PDF export. Runs in the existing e2e-playwright CI job.
  */
 
 const SMOKE_ROUTES = [
   '/kinematics',
   '/quarter-car',
-  '/lap-sim',
+  '/apexsim',
   '/cae',
   '/investigate',
 ] as const;
@@ -168,55 +168,6 @@ test.describe('E2E Smoke Gate: 3D scenes render', () => {
     await expectRenderedCanvas(page, 'main');
     await page.waitForTimeout(1500); // let a few frames run so a render-loop error would surface
     expect(problems, problems.join('\n')).toEqual([]);
-  });
-
-  test('/lap-sim terrain 3D mounts a sized canvas with no runtime errors', async ({ page }) => {
-    test.setTimeout(180000);
-    const problems = watchForRuntimeErrors(page);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await loginAsEnterpriseAdmin(page);
-    await page.goto('/lap-sim');
-    // Spa with Include Elevation is the default; the terrain view only exists once a lap has run.
-    await page.getByRole('button', { name: /run lap simulation/i }).first().click();
-    // The compact cockpit keeps panels behind their chips; bring the terrain panel into view.
-    await page.getByTestId('panel-chip-lapsim.panel.terrain').click();
-    await expectRenderedCanvas(page, '[data-testid="terrain-3d"]');
-    await page.waitForTimeout(1500);
-    expect(problems, problems.join('\n')).toEqual([]);
-  });
-  test('/lap-sim does not spend a lap on arrival, a circuit change or a tab switch', async ({ page }) => {
-    test.setTimeout(180000);
-    await loginAsEnterpriseAdmin(page);
-
-    // The lap is metered the same way a solve is: opening the page, pointing it at another
-    // circuit and switching the track-input tab all change what would be run, not the answer.
-    const solves: string[] = [];
-    page.on('request', (req) => {
-      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/lap-sim/simulate')) {
-        solves.push(req.url());
-      }
-    });
-
-    await page.goto('/lap-sim');
-    await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
-    await page.waitForTimeout(6000);
-    expect(solves, 'opening /lap-sim must not spend a lap').toEqual([]);
-
-    // A different circuit changes which car this page is set up for; it must not spend a lap.
-    const circuitButtons = page.getByRole('button', { name: /^\(\d[\d,]*m\)$|^.+ \(\d[\d,]*m\)$/ });
-    expect(await circuitButtons.count(), 'the circuit list should offer more than one circuit').toBeGreaterThan(1);
-    await circuitButtons.nth(1).click();
-    await page.waitForTimeout(6000);
-    expect(solves, 'changing the circuit must not spend a lap').toEqual([]);
-
-    // Switching the track-input tab changes the inputs, not the answer.
-    await page.getByRole('button', { name: /custom track architect/i }).first().click();
-    await page.waitForTimeout(6000);
-    expect(solves, 'switching the track-input tab must not spend a lap').toEqual([]);
-
-    // The user's own action is what spends a lap, exactly one.
-    await page.getByRole('button', { name: /run lap simulation/i }).first().click();
-    await expect.poll(() => solves.length, { timeout: 90000 }).toBe(1);
   });
 
 });

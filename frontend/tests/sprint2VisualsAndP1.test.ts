@@ -13,11 +13,7 @@ describe("Sprint 2 Visuals & P0/P1 Frontend Fixes", () => {
     expect(src).toContain("<LandingHero3D />");
   });
 
-  it("Lap-Sim defaults Spa elevation ON and TerrainElevation3D uses larger high-contrast viewport", () => {
-    const lapSrc = readFrontend("app/lap-sim/page.tsx");
-    expect(lapSrc).toContain("const [includeElevation, setIncludeElevation] = useState<boolean>(true);");
-    expect(lapSrc.indexOf('data-testid="terrain-section"')).toBeLessThan(lapSrc.indexOf("<EnvelopePlot"));
-
+  it("TerrainElevation3D uses a larger high-contrast viewport", () => {
     const terrSrc = readFrontend("components/v2/instruments/TerrainElevation3D.tsx");
     expect(terrSrc).toContain("h-[360px] lg:h-[420px]");
     expect(terrSrc).not.toContain("h-[240px]");

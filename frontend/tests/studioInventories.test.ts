@@ -9,7 +9,6 @@ import {
   KINEMATICS_NUMBERS,
   KINEMATICS_PANELS,
   EVALUATION_INVENTORY,
-  LAPSIM_INVENTORY,
   CORRELATION_INVENTORY,
 } from "../components/studio/inventories";
 import { STUDIO_INVENTORIES } from "../components/studio/inventoryRegistry";
@@ -202,10 +201,9 @@ describe("page inventory checklist", () => {
     }
   });
 
-  it("keeps the five original page constants reachable from the registry", () => {
+  it("keeps the original page constants reachable from the registry", () => {
     expect(STUDIO_INVENTORIES.apexsim).toBe(APEXSIM_INVENTORY);
     expect(STUDIO_INVENTORIES.kinematics).toBe(KINEMATICS_INVENTORY);
-    expect(STUDIO_INVENTORIES["lap-sim"]).toBe(LAPSIM_INVENTORY);
     expect(STUDIO_INVENTORIES.evaluation).toBe(EVALUATION_INVENTORY);
     expect(STUDIO_INVENTORIES.correlation).toBe(CORRELATION_INVENTORY);
   });

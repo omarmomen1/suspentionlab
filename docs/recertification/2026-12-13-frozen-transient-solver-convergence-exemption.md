@@ -1,5 +1,9 @@
 # Exemption: the transient solver still sets `solver_converged = bool(lap_completed)`
 
+> **Note (2026-12-27):** the v1 lap simulator page (`/lap-sim`, `frontend/app/lap-sim/page.tsx`) was removed
+> from the product. ApexSim 2.0 at `/apexsim` is the lap surface, and both `/lap-sim` and `/lapsim` redirect
+> there. References to that page below are kept as the record of what this document audited.
+
 **Date:** 2026-12-13
 **File:** `src/suspensionlab/physics/dynamic_lap_sim.py` (frozen physics, pin `8350d784...`, named in five manifests)
 **Status:** deferred by decision, not forgotten. Condition that ends it at the bottom.

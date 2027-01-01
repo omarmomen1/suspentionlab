@@ -103,9 +103,6 @@ export default function HomePage() {
               <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
                 Open ApexSim 2.0 Studio -&gt;
               </Link>
-              <Link href="/lap-sim" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
-                Launch ApexSim Lap Studio -&gt;
-              </Link>
               <Link href="/kinematics" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
                 Open Kinematics Sandbox -&gt;
               </Link>
@@ -139,7 +136,6 @@ export default function HomePage() {
                     ["ApexSim 2.0 Studio", "3D elevation lap solver, Pacejka .tir, DamperScope & Why Chain"],
                     ["3D double-wishbone kinematics", "Camber gain, bump steer, roll center from hardpoints"],
                     ["Quarter-car, half-car and 7-DOF full-car", "Modal frequencies, Bode plots, ISO 2631 comfort"],
-                    ["ApexSim lap studio", "Closed-loop multi-pass solver with bottoming detection"],
                     ["Telemetry correlation and investigation", "Measured data against simulation, stage by stage"],
                   ].map(([t, d]) => (
                     <li key={t} className="border-t border-hairline pt-2 first:border-t-0 first:pt-0">
@@ -159,7 +155,6 @@ export default function HomePage() {
                   ["ApexSim 2.0 Studio", "3D elevation lap solver, Pacejka .tir, DamperScope & Why Chain"],
                   ["3D double-wishbone kinematics", "Camber gain, bump steer, roll center from hardpoints"],
                   ["Quarter-car, half-car and 7-DOF full-car", "Modal frequencies, Bode plots, ISO 2631 comfort"],
-                  ["ApexSim lap studio", "Closed-loop multi-pass solver with bottoming detection"],
                   ["Telemetry correlation and investigation", "Measured data against simulation, stage by stage"],
                 ].map(([t, d]) => (
                   <li key={t} className="border-t border-hairline pt-3 first:border-t-0 first:pt-0">

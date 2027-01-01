@@ -5,7 +5,6 @@ import path from "node:path";
 import { CHAMPIONSHIP_CIRCUITS, championshipCircuitFor } from "../lib/championshipCircuits";
 
 const FRONTEND_ROOT = path.resolve(import.meta.dirname, "..");
-const read = (rel: string) => fs.readFileSync(path.join(FRONTEND_ROOT, rel), "utf8");
 
 /**
  * The radii the page prints beside a real corner's name have to be the published ones, and where
@@ -199,18 +198,4 @@ describe("championship circuit radii", () => {
     expect(championshipCircuitFor("fsae_michigan")!.radiiSource).toBe("");
   });
 
-  it("shows the citation on the page, for the circuits that have one", () => {
-    const source = read("app/lap-sim/page.tsx");
-    // The line renders from the circuit's own field, so a circuit with no source shows nothing
-    // rather than an empty "Corner radii:" heading.
-    expect(source).toContain("activeCircuit.radiiSource && (");
-    expect(source).toContain('data-testid="lapsim-corner-radii-source"');
-  });
-
-  it("is the only place the radii are written", () => {
-    const page = read("app/lap-sim/page.tsx");
-    // The page still reads radiusM (it turns radii into curvature); it no longer states one.
-    expect(page).not.toMatch(/radiusM:\s*\d/);
-    expect(page).toContain("from \"../../lib/championshipCircuits\"");
-  });
 });

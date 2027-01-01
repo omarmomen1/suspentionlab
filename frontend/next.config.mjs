@@ -3,10 +3,15 @@ const nextConfig = {
   async redirects() {
     return [
       {
-        // The page lives at /lap-sim; /lapsim was a 404 with nothing in the app
-        // linking to it. Keep the short spelling working.
+        // The v1 lap page (/lap-sim) is gone; ApexSim 2.0 at /apexsim is the lap surface.
+        // Both spellings land there instead of 404ing on an old bookmark.
         source: "/lapsim",
-        destination: "/lap-sim",
+        destination: "/apexsim",
+        permanent: false,
+      },
+      {
+        source: "/lap-sim",
+        destination: "/apexsim",
         permanent: false,
       },
       {

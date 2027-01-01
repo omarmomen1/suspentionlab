@@ -1,5 +1,9 @@
 # TEN-HOUR PRINCIPAL RACE ENGINEER SESSION AUDIT & TORTURE TEST REPORT
 
+> **Note (2026-12-27):** the v1 lap simulator page (`/lap-sim`, `frontend/app/lap-sim/page.tsx`) was removed
+> from the product. ApexSim 2.0 at `/apexsim` is the lap surface, and both `/lap-sim` and `/lapsim` redirect
+> there. References to that page below are kept as the record of what this document audited.
+
 **Session Date:** 2026-11-18  
 **Engineer:** Principal Vehicle Dynamics Engineer (Ex-Porsche Motorsport / FSAE Chief Judge)  
 **Target Application:** `https://suspensionlab-studio.vercel.app` (API: `https://suspensionlab-api.vercel.app`)  
