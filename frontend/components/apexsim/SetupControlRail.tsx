@@ -9,6 +9,7 @@ import {
   type TireParseResponse,
   type VehicleTruthManifest,
 } from "../../lib/apexsimClient";
+import type { DriveLayout } from "../../lib/driveLayout";
 
 export interface SetupControlRailProps {
   presets: PresetsResponse | null;
@@ -22,6 +23,10 @@ export interface SetupControlRailProps {
   tirLoading: boolean;
   simLoading: boolean;
   canRunSolver: boolean;
+  driveLayout: DriveLayout | "PRESET";
+  driveSplit: string;
+  onChangeDriveLayout: (layout: DriveLayout | "PRESET") => void;
+  onChangeDriveSplit: (value: string) => void;
   onSelectVehicle: (id: string) => void;
   onSelectTrack: (id: string) => void;
   onChangeOverride: (key: string, value: number) => void;
@@ -80,6 +85,10 @@ export default function SetupControlRail({
   tirLoading,
   simLoading,
   canRunSolver,
+  driveLayout,
+  driveSplit,
+  onChangeDriveLayout,
+  onChangeDriveSplit,
   onSelectVehicle,
   onSelectTrack,
   onChangeOverride,
@@ -159,6 +168,52 @@ export default function SetupControlRail({
               </option>
             ))}
           </select>
+        </div>
+
+        <div>
+          <label htmlFor="apexsim-drive-layout" className="block text-xs font-semibold text-gray-300">
+            Drive Layout
+          </label>
+          <select
+            id="apexsim-drive-layout"
+            value={driveLayout}
+            onChange={(e) => onChangeDriveLayout(e.target.value as DriveLayout | "PRESET")}
+            className="mt-1 w-full rounded border border-hairline bg-carbon px-2.5 py-2 text-xs text-white focus:border-signal focus:outline-none"
+          >
+            <option value="PRESET">
+              As the manifest states
+              {activeManifest?.drive ? ` (${activeManifest.drive.layout})` : " (none stated)"}
+            </option>
+            <option value="FWD">Front-wheel drive</option>
+            <option value="RWD">Rear-wheel drive</option>
+            <option value="AWD">All-wheel drive</option>
+          </select>
+          {driveLayout === "AWD" && (
+            <div className="mt-1.5">
+              <label htmlFor="apexsim-drive-split" className="block text-xs text-gray-400">
+                Front share of drive force (0&ndash;1, optional)
+              </label>
+              <input
+                id="apexsim-drive-split"
+                type="number"
+                step={0.05}
+                min={0.01}
+                max={0.99}
+                value={driveSplit}
+                onChange={(e) => onChangeDriveSplit(e.target.value)}
+                placeholder="not stated"
+                className="mt-1 w-full rounded border border-hairline bg-carbon px-2.5 py-1.5 font-mono text-xs text-white focus:border-signal focus:outline-none"
+              />
+              <p className="mt-1 text-xs leading-snug text-zinc-500">
+                Left empty, the run gives the drive force the best case both axles can take and
+                reports that as an upper bound. A split you type is recorded as your own input.
+              </p>
+            </div>
+          )}
+          <p className="mt-1 text-xs leading-snug text-zinc-500">
+            Sets which axle&rsquo;s remaining grip limits acceleration. Steady-state lateral grip does
+            not depend on it.
+          </p>
         </div>
 
         <button

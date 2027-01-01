@@ -9,7 +9,7 @@
         "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
     },
     "tests": {
-        "tests/apexsim/golden/engine_defaults.json": "22beb2a79b41fefcd686e346c8306475e8f86b15699245f8297a431022a3e53d",
+        "tests/apexsim/golden/engine_defaults.json": "d35e71ba266aa1bf46994083d12c5c1eed96cf9100d5d5047a4650cd0b6bf93d",
         "tests/apexsim/test_golden_engine_defaults.py": "5d51fa4301fe5d1843efa4a87ed226d041626ee1501a4c0a7c3b90f522fb2ebc",
         "tests/test_14dof_telemetry_channels.py": "090da7df3d9bc7714f653dcea8ab98f64d5ebc359b5f5d76daa93c929c3a54f3"
     },
@@ -335,6 +335,10 @@
         },
         "verdict_no_ratio_previous_hashes": {"src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def"},
         "verdict_no_ratio_notes": "Re-certification, single-purpose: decision_engine.py turned an absent sprung damping ratio into a number. quarter_car.py reports zeta_s = None with mode_status_s = OVERDAMPED_OR_UNIDENTIFIED when no sprung conjugate pair exists, which covers both a setup past critical damping and a mode the solver could not identify. _calculate_confidence defaulted that None to 0.0 and compared it to 0.25, raising TypeError, so POST /analyze/verdict answered HTTP 500 for a legal body; generate_setup_verdict separately fell back to metrics zeta_s 0.0, which sent the same run down the underdamped branch and printed 'zeta = 0.00' for a ratio never computed. Both paths are deleted rather than guarded: the verdict now returns status NOT_SCORED with score None and score_label NOT SCORED, naming the state the engine names. No coefficient moved, no threshold moved, no solver path changed, and no golden or expected-value baseline moved - the ApexSim golden and the 14-DOF telemetry pins do not read verdict output. One frozen file moved, decision_engine.py; shared/models.py and routes/analytics.py are not pinned.",
+        "drive_layout_in_the_manifest_previous_hashes": {
+            "tests/apexsim/golden/engine_defaults.json": "22beb2a79b41fefcd686e346c8306475e8f86b15699245f8297a431022a3e53d"
+        },
+        "drive_layout_in_the_manifest_notes": "Re-pin of the ApexSim golden record, single purpose: every shipped preset now states its drive layout, so each preset's manifest hash moves and the run hash that carries it moves with it. Both presets are rear-wheel drive, which is the traction limit the engine already applied to every car, so nothing physical moves: the record was regenerated with tests/apexsim/golden_capture.py and diffed against the committed file, and the only keys that differ in any of the four cases are manifest_run_hash and run_hash. Lap time, pass count, seam figures and the four content hashes are identical to the previous record.",
         "aero_floor_provenance_notes": "Re-certification, single-purpose: the code around the 20 mm front ride-height floor had invented a physical reason for a modelling choice. The comment above the boundary constants called it a safety boundary to prevent aero separation stall, the 5D evaluation called an out-of-bounds point 'outside validated envelope', and the coupled solver told the reader that airflow below 20 mm is subject to boundary layer separation and ground-effect stall. None of that is established anywhere in this repository: the only recorded basis is a numerical experiment on our own model at 65 m/s, and the error register puts the model's validity at 25 mm. One file moved, suspension_aero_coupling.py, in its comments and warning strings only. No coefficient moved, no solver path changed, the stall terms are untouched, and both warning strings are internal so nothing served changed. Numeric-assertion ceiling unchanged at 1712."
     }
 }

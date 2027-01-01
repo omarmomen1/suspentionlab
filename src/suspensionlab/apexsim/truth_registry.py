@@ -331,6 +331,93 @@ class AeroMapSpec(BaseModel):
         }
 
 
+class DriveLayout(str, Enum):
+    """Which axle or axles the engine drives."""
+
+    FWD = "FWD"
+    RWD = "RWD"
+    AWD = "AWD"
+
+
+class DriveSpec(BaseModel):
+    """Which axle drives, and how the drive force is split, with its provenance.
+
+    A drive layout is not a number, so it cannot be a :class:`Quantity`. It carries the same
+    provenance tags a quantity carries, and its torque split is a quantity in SI (a ratio in
+    ``1``, the front share of the drive force), so both are audited the way every other input
+    is: a layout a manufacturer publishes is ``PUBLISHED_REF``, and a layout nobody published
+    is an ``ASSUMED_DEFAULT`` that names why it had to be assumed.
+
+    A car that states no drive spec keeps the behaviour the engine had before this field
+    existed: traction is limited by the rear axle. That is reported as ``NOT_STATED`` by
+    :meth:`VehicleTruthManifest.drive_basis`, never silently.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    layout: DriveLayout
+    provenance: Provenance
+    source_ref: Optional[str] = None
+    #: Front share of the drive force, a ratio in ``1``. Stated for an AWD car whose centre
+    #: differential or clutch pack has a known split; omitted when nobody published one.
+    torque_split_front: Optional[Quantity] = None
+
+    @field_validator("source_ref")
+    @classmethod
+    def _source_present(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v.strip():
+            raise ValueError("source_ref must be absent or non-empty")
+        return None if v is None else v.strip()
+
+    @model_validator(mode="after")
+    def _split_agrees_with_layout(self) -> "DriveSpec":
+        split = self.torque_split_front
+        if split is None:
+            return self
+        if split.unit != "1":
+            raise UnitError("drive torque split is a ratio in '1' (the front share of the drive force)")
+        if not 0.0 <= split.value <= 1.0:
+            raise TruthRegistryError(
+                "drive torque split must be a front share in [0, 1], got %g" % split.value
+            )
+        if self.layout is DriveLayout.FWD and abs(split.value - 1.0) > 1e-9:
+            raise TruthRegistryError(
+                "a front-wheel-drive car puts all of its drive force on the front axle, so its "
+                "torque split is 1.0, not %g" % split.value
+            )
+        if self.layout is DriveLayout.RWD and abs(split.value) > 1e-9:
+            raise TruthRegistryError(
+                "a rear-wheel-drive car puts all of its drive force on the rear axle, so its "
+                "torque split is 0.0, not %g" % split.value
+            )
+        if self.layout is DriveLayout.AWD and not 0.0 < split.value < 1.0:
+            raise TruthRegistryError(
+                "an all-wheel-drive car splits its drive force between the axles, so its front "
+                "share must be inside (0, 1), not %g" % split.value
+            )
+        return self
+
+    def canonical(self) -> dict:
+        return {
+            "layout": self.layout.value,
+            "provenance": self.provenance.value,
+            "source_ref": self.source_ref,
+            "torque_split_front": (
+                None if self.torque_split_front is None else repr(float(self.torque_split_front.value))
+            ),
+        }
+
+    def to_dict(self) -> dict:
+        return {
+            "layout": self.layout.value,
+            "provenance": self.provenance.value,
+            "source_ref": self.source_ref,
+            "torque_split_front": (
+                None if self.torque_split_front is None else self.torque_split_front.to_dict()
+            ),
+        }
+
+
 class VehicleTruthManifest(BaseModel):
     """A vehicle described entirely as quantities with provenance."""
 
@@ -343,6 +430,9 @@ class VehicleTruthManifest(BaseModel):
     quantities: Dict[str, Quantity] = Field(default_factory=dict)
     references: Dict[str, str] = Field(default_factory=dict)
     aero_map: Optional[AeroMapSpec] = None
+    #: Which axle drives. Optional: a manifest without one keeps the engine's historical
+    #: rear-drive traction limit and reports that it did so.
+    drive: Optional[DriveSpec] = None
 
     # ── reads ────────────────────────────────────────────────────────────
     def require(self, name: str) -> Quantity:
@@ -434,6 +524,33 @@ class VehicleTruthManifest(BaseModel):
                 assumed.append("aero_map")
                 warnings.append("REFERENCE_ESTIMATE:aero_map")
 
+        if self.drive is not None:
+            drive = self.drive
+            counts[drive.provenance.value] += 1
+            warnings.append(
+                "DRIVE_LAYOUT:%s (%s%s)"
+                % (
+                    drive.layout.value,
+                    drive.provenance.value,
+                    "" if not drive.source_ref else ": " + drive.source_ref,
+                )
+            )
+            if drive.provenance in (Provenance.ASSUMED_DEFAULT, Provenance.REFERENCE_ESTIMATE):
+                assumed.append("drive_layout")
+            elif drive.provenance in (
+                Provenance.MEASURED,
+                Provenance.DERIVED,
+                Provenance.PUBLISHED_REF,
+            ) and not drive.source_ref:
+                unsourced.append("drive_layout")
+                warnings.append("UNSOURCED:drive_layout claims %s but names no source" % drive.provenance.value)
+        else:
+            warnings.append(
+                "DRIVE_LAYOUT_NOT_STATED - traction is modelled as rear-wheel drive, the "
+                "engine's behaviour for every car before drive layout was an input; state the "
+                "layout to change it"
+            )
+
         aero_basis = self._aero_basis()
         if aero_basis["badge"] == AERO_BADGE_ESTIMATE:
             warnings.append(
@@ -454,6 +571,64 @@ class VehicleTruthManifest(BaseModel):
             provenance_counts=counts,
             aero_basis=aero_basis,
         )
+
+    def drive_basis(self) -> Dict[str, object]:
+        """What this car's drive layout changes, and what it must not change.
+
+        Reported with every run so a page can say both halves: which axle's grip limits the
+        acceleration, and that steady-state lateral grip does not depend on the answer.
+        """
+        layout = "NOT_STATED" if self.drive is None else self.drive.layout.value
+        split = None if self.drive is None or self.drive.torque_split_front is None else float(
+            self.drive.torque_split_front.value
+        )
+        if layout == "FWD":
+            allocation = "the front axle carries the whole drive force, so front-axle grip limits acceleration"
+        elif layout == "RWD":
+            allocation = "the rear axle carries the whole drive force, so rear-axle grip limits acceleration"
+        elif layout == "AWD" and split is not None:
+            allocation = (
+                "the drive force is split %g%% front / %g%% rear, and each axle's remaining grip "
+                "limits its own share" % (100.0 * split, 100.0 * (1.0 - split))
+            )
+        elif layout == "AWD":
+            allocation = (
+                "the drive force may be apportioned freely between the axles, so both axles' "
+                "remaining grip is available. No torque split was stated, so this is the best "
+                "case for any real centre differential and an upper bound on acceleration"
+            )
+        else:
+            allocation = (
+                "the rear axle carries the whole drive force. This manifest states no drive "
+                "layout, so the engine uses the rear-drive limit it has always used"
+            )
+        return {
+            "layout": layout,
+            "provenance": None if self.drive is None else self.drive.provenance.value,
+            "source_ref": None if self.drive is None else self.drive.source_ref,
+            "torque_split_front": split,
+            "traction_allocation": allocation,
+            "changes": (
+                "which axle's remaining grip limits the drive force a corner can take, and "
+                "therefore traction-limited exit speed and lap time. It also sets the axle that "
+                "saturates first when the car is accelerating out of a corner."
+            ),
+            "does_not_change": (
+                "steady-state lateral grip and balance. The cornering limit is evaluated with no "
+                "drive force on the tyres, so on a constant-radius skidpad an all-wheel-drive car "
+                "and the same car with its drive force set to zero reach the same peak lateral g. "
+                "That is the correct answer rather than an ignored input: lateral grip in a steady "
+                "corner does not depend on which axle is driven."
+            ),
+            "not_modelled": (
+                "power-on balance. Drive force does consume the lateral capacity of the axle "
+                "carrying it, and this engine does not evaluate the cornering limit with drive on "
+                "the tyres; combined load enters one way only, through the traction limit "
+                "shrinking as lateral demand grows. So it does not predict power-on understeer or "
+                "oversteer, and it does not model a centre differential's lock-up, torque "
+                "vectoring, a clutch or a launch."
+            ),
+        }
 
     def _aero_basis(self) -> Dict[str, object]:
         """What the aerodynamics in this run rest on, for the UI badge and the report.
@@ -540,6 +715,10 @@ class VehicleTruthManifest(BaseModel):
         if self.aero_map is not None:
             # only present when a map is supplied, so every map-less hash is unchanged
             payload["aero_map"] = self.aero_map.canonical()
+        if self.drive is not None:
+            # only present when a drive spec is stated, so a manifest that states none hashes
+            # exactly as it did before drive layout was an input
+            payload["drive"] = self.drive.canonical()
         blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -552,4 +731,5 @@ class VehicleTruthManifest(BaseModel):
             "references": dict(self.references),
             "quantities": {k: v.to_dict() for k, v in self.quantities.items()},
             **({"aero_map": self.aero_map.canonical()} if self.aero_map is not None else {}),
+            **({"drive": self.drive.to_dict()} if self.drive is not None else {}),
         }
