@@ -29,7 +29,16 @@ def _calculate_confidence(result: QuarterCarResult, opt_success: bool, status: s
         score -= 20.0
 
     # 3. Damping Sanity Penalty (Target ζ ≈ 0.35 to 0.45)
-    zeta = getattr(result, "zeta_s", 0.0)
+    # A run with no sprung conjugate pair reports zeta_s = None and is refused a score before it
+    # gets here (generate_setup_verdict returns NOT_SCORED first). This is a programming-error
+    # assertion, not a user path: defaulting the ratio to 0.0 would score an overdamped setup as a
+    # severely underdamped one, which is the defect this replaced.
+    zeta = getattr(result, "zeta_s", None)
+    if zeta is None:
+        raise ValueError(
+            "a verdict cannot be scored without a sprung damping ratio: zeta_s is None, and no "
+            "score is produced for a run that has no ratio to judge"
+        )
     if zeta < 0.25:
         score -= (0.25 - zeta) * 100.0  # Heavy penalty for severe underdamping
     elif zeta > 0.65:
@@ -73,9 +82,37 @@ def generate_setup_verdict(result: QuarterCarResult, optimizer_output: Dict[str,
         verdict.update({"score": score, "score_label": label})
         return verdict
 
+    # The no-ratio case returned above, so this is a real damping ratio. There is no fallback to
+    # the metrics dict: that fallback turned an absent ratio into 0.0, sent an overdamped setup
+    # down the underdamped branch below, and printed "ζ = 0.00" for a ratio never computed.
+    # No sprung conjugate pair means no damping ratio to judge. The solver names that state itself
+    # (quarter_car.py:452 sets mode_status_s = OVERDAMPED_OR_UNIDENTIFIED, which covers a setup past
+    # critical damping and one whose mode was never identified). Neither has a ratio, so the verdict
+    # names the state the engine names and produces no score, rather than inventing one from the
+    # other metrics or inferring a ratio from them.
+    if getattr(result, "zeta_s", None) is None:
+        return {
+            "status": "NOT_SCORED",
+            "headline": "NO DAMPING RATIO TO SCORE",
+            "message": (
+                "This run returned no sprung conjugate pair, so there is no modal damping ratio to "
+                "judge: the solver reports the sprung mode as OVERDAMPED_OR_UNIDENTIFIED. No "
+                "confidence score is produced, and none is inferred from the other metrics."
+            ),
+            "action": (
+                "Soften sprung damping and re-run to get a ratio that can be scored. The travel and "
+                "transmissibility findings still hold."
+            ),
+            "score": None,
+            "score_label": "NOT SCORED",
+            "not_evaluated": [
+                "No confidence score was produced: the run returned no sprung modal damping ratio "
+                "(OVERDAMPED_OR_UNIDENTIFIED), so the score and its label were not computed. The "
+                "travel and transmissibility figures in this report are unaffected."
+            ],
+        }
+
     new_zeta = getattr(result, "zeta_s", None)
-    if new_zeta is None:
-        new_zeta = getattr(result, "metrics", {}).get("zeta_s", 0.0)
     peak_travel_mm = getattr(result, "peak_susp_travel", 0.0) * 1000.0
     fn_ratio = getattr(result, "f_n_u", 0.0) / getattr(result, "f_n_s", 1e-9)
     mass_ratio = getattr(params, "m_u", 0.0) / getattr(params, "m_s", 1e-9) if params else 0.0
