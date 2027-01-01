@@ -510,9 +510,11 @@ class VehicleTruthManifest(BaseModel):
             return ConfidenceTier.PUBLISHED_REFERENCE
         if counts.get(Provenance.MEASURED.value, 0) > 0:
             return ConfidenceTier.CERTIFIED_MEASURED
-        # Nothing measured and nothing published: derived-only or user-only
-        # input cannot be certified as measured.
-        return ConfidenceTier.PUBLISHED_REFERENCE
+        # Nothing measured and nothing published. A manifest of user-supplied and derived
+        # quantities used to fall through to PUBLISHED_REFERENCE, which claimed a publication
+        # that does not exist: the owner's own numbers are not a published reference. The
+        # closest tier that claims less is MIXED_ASSUMED - it says unverified, which is true.
+        return ConfidenceTier.MIXED_ASSUMED
 
     # ── fingerprint ──────────────────────────────────────────────────────
     def run_hash(self) -> str:
