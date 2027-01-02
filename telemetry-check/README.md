@@ -7,9 +7,22 @@ Built to the 12-page specification delivered 13 Dec 2026
 (`/downloads/Telemetry-Check-Specification-c9fdad29.pdf`), which is not in this
 repository; the decisions it settled are restated here so this directory stands on its own.
 
-**Nothing is deployed.** No Cloudflare project exists, no domain points here, and the
-live app and its hosting are untouched. This directory is a static site that a host
-could serve as-is.
+**This directory is deployed**, by a Cloudflare Pages project named
+`suspensionlab-telemetry`, served at `https://suspensionlab-telemetry.pages.dev`. It
+is a static site: no build step, no server, no environment variables.
+
+Where it deploys from is recorded here because it is not what you would guess:
+
+- The Pages project's production source is configured as the branch `main`.
+- **This repository's default branch is `master`, and there is no `main` branch in it.**
+  Merging to `master` therefore does **not** update the live page. That was checked,
+  not assumed: the footer link change in #850 was merged to `master` on 2 Jan 2027 and
+  the live page still served the previous footer minutes later.
+- To change the live page, either repoint the Pages project's production branch at
+  `master` in the Cloudflare dashboard, or push the commit to a `main` branch.
+
+The stale line this replaces said no Cloudflare project existed and no domain pointed
+here, which stopped being true when the page went live.
 
 ## What it reads, and what that has actually been tested on
 
