@@ -35,7 +35,7 @@ from suspensionlab.backend.security.auth import _effective_user_plan
 from suspensionlab.shared.models import PlanTier
 
 from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry, is_jti_revoked
-from suspensionlab.backend.security.rate_limit import RateLimiter, AccountRateLimiter
+from suspensionlab.backend.security.rate_limit import RateLimiter, AccountRateLimiter, SessionRateLimiter
 from suspensionlab.backend.security.permissions import Permission, get_role_permissions
 from suspensionlab.backend.config import settings
 
@@ -165,7 +165,13 @@ class RefreshRequest(BaseModel):
     # session while nothing rotated or revoked (F26).
     refresh_token: str | None = None
 
-@router.post("/refresh", dependencies=[Depends(RateLimiter("rate_limit_refresh"))])
+@router.post(
+    "/refresh",
+    dependencies=[
+        Depends(RateLimiter("rate_limit_refresh")),
+        Depends(SessionRateLimiter("rate_limit_refresh_session")),
+    ],
+)
 async def refresh_token_endpoint(
     request: Request,
     response: Response,
