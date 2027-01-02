@@ -10,6 +10,8 @@
 import React, { ReactNode } from "react";
 
 /** `code`, **bold**, and everything else, in one pass. */
+// A long token has to break: at 390 an inline code span of 487 px pushed the whole
+// page sideways, because the only scroll container was the main area.
 function inline(text: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = [];
   const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;
@@ -21,7 +23,7 @@ function inline(text: string, keyBase: string): ReactNode[] {
     const token = match[0];
     if (token.startsWith("`")) {
       out.push(
-        <code key={`${keyBase}-c${n++}`} className="font-mono text-zinc-200">
+        <code key={`${keyBase}-c${n++}`} className="font-mono text-zinc-200 [overflow-wrap:anywhere]">
           {token.slice(1, -1)}
         </code>,
       );
