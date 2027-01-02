@@ -34,7 +34,10 @@ export default function TruncatedLabel({
   const fullText = describeIdentifier(label, value);
   const render = (text: string) => (
     <span
-      className={`inline-block align-baseline ${className}`}
+      // `min-w-0 break-words`: as a flex item this span will not shrink below its content width
+      // without it, so a long value pushed the whole row wider than the phone and the page scrolled
+      // sideways. With it the value wraps inside the room the row actually has.
+      className={`inline-block min-w-0 break-words align-baseline ${className}`}
       title={title ?? fullText}
       aria-label={fullText}
     >
@@ -50,8 +53,8 @@ export default function TruncatedLabel({
   if (maxWide === undefined || maxWide <= max) return render(phoneText);
   return (
     <>
-      <span className="sm:hidden">{render(phoneText)}</span>
-      <span className="hidden sm:inline">{render(middleTruncate(value, maxWide))}</span>
+      <span className="min-w-0 sm:hidden">{render(phoneText)}</span>
+      <span className="hidden min-w-0 sm:inline">{render(middleTruncate(value, maxWide))}</span>
     </>
   );
 }
