@@ -549,6 +549,10 @@ export interface HardpointSensitivityMatrixResponse {
     axes_count: number;
     perturbation_scheme: string;
   };
+  // Per-cell status, keyed "<hardpoint>|<axis>": a cell can be measured, or it can be a refused
+  // perturbation with the reason. The backend sends this (physics/kinematics_sensitivity.py) and
+  // the component reads it; without this line the response type does not describe the payload.
+  row_status?: Record<string, { status: string; reason?: string }>;
 }
 
 export interface EngineeringQuestionCandidate {
