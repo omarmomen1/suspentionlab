@@ -20,7 +20,7 @@ export const CAE_PANELS: StudioItem[] = [
 
 export const CAE_DETAILS: StudioItem[] = [
   item("cae.action.import", "Import trace", "action", 1),
-  item("cae.action.compare", "Compare against the native solver", "action", 2),
+  item("cae.action.compare", "Compare against this app's solver", "action", 2),
   item("cae.action.export", "Export a parameter deck", "action", 3),
   item("cae.control.source", "Source tool, version and solver", "control", 3),
   item("cae.control.csv", "Trace CSV", "control", 3),

@@ -213,7 +213,7 @@ export default function KinematicsOptimizerPanel({
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 Bounded Multi-Objective Kinematics Optimizer
                 <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                  REAL NEWTON-RAPHSON SOLVER
+                  NEWTON-RAPHSON SOLVER
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
