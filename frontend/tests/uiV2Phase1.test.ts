@@ -220,20 +220,22 @@ describe("benchmark-status.json", () => {
 
 describe("Landing V2 truthfulness", () => {
   const page = read("app/page.tsx");
-  it("reads the live status file and has no Twin Replay button", () => {
+  it("keeps the live status file where it is used and has no Twin Replay button", () => {
+    // The Benchmark Wall came off the landing page in the cut to four proof blocks; the component
+    // and its status file stay, because /status still reads them.
     expect(read("components/v2/BenchmarkWall.tsx")).toContain("/benchmark-status.json");
-    expect(page).toContain("BenchmarkWall");
+    expect(page).not.toContain("BenchmarkWall");
     expect(page).not.toMatch(/twin\s*replay/i);
   });
-  it("free-tier copy matches auth behaviour (account required, 401 auth_required)", () => {
-    expect(page).toMatch(/you need an account/i);
-    expect(page).toContain("401 auth_required");
-    expect(page).not.toMatch(/no sign-?up|without signing in|no account/i);
+  it("does not claim the app works without an account", () => {
+    // The signed-out 401 paragraph came off the landing page in the same cut, so this no longer
+    // asserts the sentence is present - it asserts the page never says the opposite. The rule that
+    // solving requires an account is enforced by the API and stated on /pricing.
+    expect(page).not.toMatch(/no sign-?up|without signing in|no account needed|free without/i);
   });
-  it("shows open pricing Free / Pro $79/mo / Team $499/yr", () => {
-    expect(page).toContain('price: "$0"');
-    expect(page).toContain('price: "$79/mo"');
-    expect(page).toContain('price: "$499/yr"');
+  it("leaves the prices to /pricing, which the hero links to", () => {
+    expect(page).toContain('href="/pricing"');
+    expect(page).not.toContain('price: "$0"');
   });
   it("pricing page states the free plan needs an account and reads Gumroad links from env", () => {
     const pricing = read("app/pricing/page.tsx");

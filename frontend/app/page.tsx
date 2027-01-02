@@ -4,9 +4,7 @@ import React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useAuth } from "../contexts/AuthContext";
-import { NAV_V2 } from "../lib/navigation";
 import CommandCenterWorkspace from "../components/CommandCenterWorkspace";
-import BenchmarkWall from "../components/v2/BenchmarkWall";
 import FlagshipApexSim from "../components/v2/FlagshipApexSim";
 import FlagshipTwin from "../components/v2/FlagshipTwin";
 import MeasuredValidationPanel from "../components/v2/MeasuredValidationPanel";
@@ -50,36 +48,6 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
 
-const PRICING = [
-  {
-    name: "Free",
-    price: "$0",
-    cadence: "free account required",
-    desc: "3D Kinematics and Quarter-Car preview. You sign in first: the studios and the solvers need an account.",
-    cta: "Create a free account",
-    href: "/auth/register",
-    primary: false,
-  },
-  {
-    name: "Pro",
-    price: "$79/mo",
-    cadence: "license key",
-    desc: "Full-Car, damper LUTs, telemetry correlation, setup optimizer and PDF reports.",
-    cta: "View Pro & Team Passes ($79/mo)",
-    href: "/pricing",
-    primary: true,
-  },
-  {
-    name: "Team",
-    price: "$499/yr",
-    cadence: "per seat",
-    desc: "Everything in Pro, plus engineering memory, shared reports and FMI co-sim exports.",
-    cta: "See Team details",
-    href: "/pricing",
-    primary: false,
-  },
-];
-
 export default function HomePage() {
   const { user } = useAuth();
 
@@ -94,10 +62,8 @@ export default function HomePage() {
               ApexSim 2.0 runs the lap and shows its own error. Twin is the next flagship.
             </h1>
             <p className="max-w-2xl text-base leading-relaxed text-gray-400">
-              Two engines carry this product: the lap simulator that ships today, and the twin that
-              fits the model to a customer&apos;s own logged lap. Suspension kinematics, ride and
-              handling solvers sit underneath both. Every result carries its solver build, run ID and
-              input hash.
+              ApexSim 2.0 runs the lap today. Twin fits the model to a customer&apos;s own logged lap.
+              Every result carries its solver build, run ID and input hash.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
@@ -110,12 +76,6 @@ export default function HomePage() {
                 View Pro &amp; Team Passes ($79/mo)
               </Link>
             </div>
-            {!user && (
-              <p data-testid="free-tier-auth-note" className="text-xs text-gray-400">
-                The Free plan costs nothing, but you need an account: solving requires sign-in, and signed-out requests are
-                rejected with 401 auth_required.
-              </p>
-            )}
             {user && (
               <a href="#command-center" className="inline-block text-xs text-gray-300 hover:text-signal">
                 Jump to Engineering Command Center
@@ -123,49 +83,19 @@ export default function HomePage() {
             )}
           </div>
 
-          {/* Interactive 3D double-wishbone schematic on desktop; flat proof card below lg */}
-          <aside aria-label="What runs today" className="lg:col-span-5">
+          {/* One WebGL canvas on desktop, and the same card in 2D below lg, as the visual rules ask.
+              The capability list that used to sit under it was a wall of text describing the app; the
+              four proof blocks below do that job with evidence instead. */}
+          <aside aria-label="The front suspension, drawn" className="lg:col-span-5">
             <div className="hidden lg:block">
               <LandingHero3D />
-              <details className="mt-3 rounded border border-hairline bg-panel px-4 py-3 text-xs">
-                <summary className="cursor-pointer font-semibold uppercase tracking-[0.14em] text-gray-300 hover:text-signal">
-                  What runs today — solver capabilities
-                </summary>
-                <ul className="mt-3 space-y-2.5 text-xs">
-                  {[
-                    ["ApexSim 2.0 Studio", "3D elevation lap solver, Pacejka .tir, DamperScope & Why Chain"],
-                    ["3D double-wishbone kinematics", "Camber gain, bump steer, roll center from hardpoints"],
-                    ["Quarter-car, half-car and 7-DOF full-car", "Modal frequencies, Bode plots, ISO 2631 comfort"],
-                    ["ApexSim lap studio", "Closed-loop multi-pass solver with bottoming detection"],
-                    ["Telemetry correlation and investigation", "Measured data against simulation, stage by stage"],
-                  ].map(([t, d]) => (
-                    <li key={t} className="border-t border-hairline pt-2 first:border-t-0 first:pt-0">
-                      <p className="font-semibold text-white">{t}</p>
-                      <p className="text-gray-400">{d}</p>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 text-xs text-zinc-400">Live checks are on the Benchmark Wall below.</p>
-              </details>
             </div>
-
             <div className="lg:hidden rounded border border-hairline bg-panel p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">What runs today</p>
-              <ul className="mt-3 space-y-3 text-sm">
-                {[
-                  ["ApexSim 2.0 Studio", "3D elevation lap solver, Pacejka .tir, DamperScope & Why Chain"],
-                  ["3D double-wishbone kinematics", "Camber gain, bump steer, roll center from hardpoints"],
-                  ["Quarter-car, half-car and 7-DOF full-car", "Modal frequencies, Bode plots, ISO 2631 comfort"],
-                  ["ApexSim lap studio", "Closed-loop multi-pass solver with bottoming detection"],
-                  ["Telemetry correlation and investigation", "Measured data against simulation, stage by stage"],
-                ].map(([t, d]) => (
-                  <li key={t} className="border-t border-hairline pt-3 first:border-t-0 first:pt-0">
-                    <p className="font-semibold text-white">{t}</p>
-                    <p className="text-xs text-gray-400">{d}</p>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 text-xs text-zinc-400">Live checks are on the Benchmark Wall below.</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Schematic double wishbone</p>
+              <p className="mt-2 text-xs text-gray-400">
+                Front view, default formula-car hardpoints, animated bump and droop of about +/-50 mm.
+                Not a solver output.
+              </p>
             </div>
           </aside>
         </div>
@@ -205,9 +135,6 @@ export default function HomePage() {
       {/* 3. Measured data: what passed, what failed, and what could not be tested */}
       <MeasuredValidationPanel />
 
-      {/* 4. Live Benchmark Wall (reads /benchmark-status.json) */}
-      <BenchmarkWall />
-
       {/* 5. Claims ledger */}
       <section aria-labelledby="claims-title" className="border-b border-hairline px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-[1280px] space-y-5">
@@ -236,56 +163,6 @@ export default function HomePage() {
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Workspace map (same groups as the navigation) */}
-      <section aria-labelledby="studios-title" className="border-b border-hairline px-4 py-14 sm:px-6">
-        <div className="mx-auto max-w-[1280px] space-y-5">
-          <h2 id="studios-title" className="font-[var(--font-display)] text-2xl font-bold">Workspace</h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {NAV_V2.filter((g) => g.id !== "overview").map((g) => (
-              <div key={g.id} className="rounded border border-hairline bg-panel p-4">
-                <h3 className="text-sm font-semibold text-white">{g.label}</h3>
-                <ul className="mt-2 space-y-1 text-xs">
-                  {g.routes.map((r) => (
-                    <li key={r.href}>
-                      <Link href={r.href} className="text-gray-300 hover:text-signal">{r.label}</Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Open pricing */}
-      <section aria-labelledby="pricing-title" className="px-4 py-14 sm:px-6">
-        <div className="mx-auto max-w-[1280px] space-y-5">
-          <h2 id="pricing-title" className="font-[var(--font-display)] text-2xl font-bold">Pricing</h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {PRICING.map((t) => (
-              <div key={t.name} className={`flex flex-col justify-between rounded border bg-panel p-5 ${t.primary ? "border-signal" : "border-hairline"}`}>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">{t.name}</p>
-                  <p className="mt-2 flex items-baseline gap-2">
-                    <span className="text-3xl font-bold text-white v2-num">{t.price}</span>
-                    <span className="text-xs text-zinc-400">{t.cadence}</span>
-                  </p>
-                  <p className="mt-3 text-sm text-gray-400">{t.desc}</p>
-                </div>
-                <Link
-                  href={t.href}
-                  className={`mt-6 rounded border px-4 py-2.5 text-center text-sm font-bold transition-colors ${
-                    t.primary ? "border-signal bg-signal text-carbon hover:bg-[#d6f56e]" : "border-hairline text-white hover:bg-white/[0.06]"
-                  }`}
-                >
-                  {t.cta}
-                </Link>
-              </div>
-            ))}
           </div>
         </div>
       </section>

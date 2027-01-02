@@ -392,12 +392,15 @@ describe("Landing Page, Offline Fonts, Settings #billing & Env Files", () => {
     expect(html).toContain('href="/kinematics"');
     expect(html).toContain("View Pro &amp; Team Passes ($79/mo)");
     expect(html).toContain('href="/pricing"');
-    expect(html).toContain('data-testid="benchmark-wall"');
+    // The page was cut to the four proof blocks and three actions: the Benchmark Wall, the
+    // workspace page list and the pricing card grid came off it, and the prices now live on
+    // /pricing behind the hero's third action. What stays is what proves something.
+    expect(html).not.toContain('data-testid="benchmark-wall"');
     expect(html).toContain("Claims ledger");
-    expect(html).toContain("$0");
-    expect(html).toContain("$79/mo");
-    expect(html).toContain("$499/yr");
-    expect(html).toContain("you need an account");
+    expect(html).toContain("The two flagships");
+    // The FAILED row is the one that has to survive the shortening: it is the only place the page
+    // admits something is wrong.
+    expect(html).toContain("FAILED");
     expect(html).not.toContain("Engineering Command Center");
     expect(html).not.toMatch(/Twin Replay/i);
     expect(html).not.toMatch(/race-proven|validated on real cars/i);
