@@ -72,6 +72,7 @@ def run() -> dict:
                     "measured": _norm_val(r.get("measured", {})),
                     "tolerance": r.get("tolerance", {}),
                     "reference": r.get("reference", ""),
+                    **({"supersedes": r["supersedes"]} if r.get("supersedes") else {}),
                 })
         pending = [r.get("pending") for n, r in records.items() if n.split("::")[0].endswith(fname) and r.get("pending")]
         verdict = "FAIL" if (not checks or any(c["verdict"] != "PASS" for c in checks)) else "PASS"
