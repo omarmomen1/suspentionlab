@@ -144,6 +144,7 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
   const tier = resolveValidityTier(report, report.measured_backed === true);
   const cfg = TIER_CONFIG[tier];
   const filled = Math.round(report.score / 10);
+  const failingChecks = report.checks.filter((c) => c.status === "fail");
   const IconComponent = cfg.icon;
 
   return (
@@ -177,6 +178,17 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
               <span className="text-xs text-gray-300 font-medium min-w-0">
                 — {checkSummary(report)} {cfg.desc}
               </span>
+              {/* A fail count with no way to find out what failed is worse than no badge: the
+                  engineer cannot act on "1 fail of 6". Name it here, in place, and keep the
+                  expandable list for the rest. */}
+              {failingChecks.length > 0 && (
+                <span className="text-xs text-rose-300 min-w-0" data-testid="model-validity-failing">
+                  Failing:{" "}
+                  {failingChecks
+                    .map((c) => (c.detail ? `${c.label} — ${c.detail}` : c.label))
+                    .join("; ")}
+                </span>
+              )}
             </div>
           </div>
         </div>

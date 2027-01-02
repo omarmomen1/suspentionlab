@@ -1,3 +1,4 @@
+import functools
 import logging
 import time
 import json
@@ -467,6 +468,31 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         raw_res = await _solve_in_thread(_compute_durability, dur_req)
                         iterations = 1000
                         res = raw_res.model_dump() if hasattr(raw_res, "model_dump") else raw_res.dict()
+
+                    elif job_type == "BATCH_OPTIMIZE_PARETO":
+                        # The Pareto sweep is 36 quarter-car solves by default. It is a job
+                        # rather than a request body so that a host slower than the sweep
+                        # shows a job still running instead of an error page.
+                        solver_name = "GRID_SEARCH"
+                        backend_name = "python"
+                        from suspensionlab.backend.services.experiment_service import ExperimentService
+                        ranges = payload.get("param_ranges") or {}
+                        grid = 1
+                        for bounds in ranges.values():
+                            try:
+                                grid *= int(bounds[2])
+                            except (IndexError, TypeError, ValueError):
+                                grid = 1
+                                break
+                        iterations = max(1, grid) if ranges else 36
+                        res = await _solve_in_thread(
+                            functools.partial(
+                                ExperimentService.batch_optimize_pareto,
+                                base_params=payload.get("base_params") or {},
+                                param_ranges=payload.get("param_ranges"),
+                                road_profile=payload.get("road_profile"),
+                            )
+                        )
 
                     else:
                         raise ValueError(f"Unknown job_type: {job_type}")

@@ -48,10 +48,14 @@ tolerance (``pass_change``) within the pass cap.
 The start and the end of the lap are one segment apart, so on a circuit whose
 start/finish line sits inside an acceleration or braking zone ``v(0)`` and
 ``v(end)`` are not equal and must not be: ``seam_gap_ms`` and ``seam_gap_pct``
-report that difference, and ``seam_excess_ms2`` reports how far the
-start/finish segment exceeds the car's longitudinal limit (0.0 when the seam is
-physically consistent). A converged profile is cyclic: moving the start/finish
-line to another node reproduces the rotated speed profile and the same lap time.
+report that difference as a diagnostic. Closure is decided by
+``seam_excess_ms2``, how far the start/finish segment exceeds the car's
+longitudinal limit: a lap is closed when that segment obeys the same limit as
+every other segment of the loop (0.0 excess) and the pass loop converged. The
+percentage does not decide the verdict, because it depends on where the
+start/finish line sits rather than on the solve: moving the line to another node
+reproduces the rotated speed profile and the same lap time, while the percentage
+moves with the line.
 
 Limitations, stated rather than hidden
 --------------------------------------
@@ -109,18 +113,25 @@ class LapConfig:
     travel_table_points: int = 41
 
 
-# A lap is cyclic only when the speed at the start/finish line agrees with the speed coming back to
-# it. closure_tolerance_ms above tests the iteration; this tests the lap. The threshold is a fraction
-# of v(0) and is deliberately not a solver tolerance: it cannot be satisfied by iterating longer, and
-# a test pins it so it cannot be widened to make a track pass.
+# A reporting band, not a gate. This used to decide whether a lap counted as closed, and that was
+# wrong: it is a fraction of v(0), and v(0) sits at one end of a single 20-30 m segment, so on a
+# circuit whose start/finish line falls inside a braking or acceleration zone the fraction is large
+# on a solve that is perfectly fine. The engine's own tracks showed it - Spa with GT3 read 18.6 %,
+# later 23.5 %, on a profile whose lap time is unchanged when the start/finish line is moved. The
+# measured basis below is kept so the number is not mistaken for a solver tolerance; closure is
+# decided by seam_excess_ms2, the physical test, and the percentage is reported as a diagnostic.
 #
-# The value comes from what this engine's own tracks do, measured on the presets that ship with it.
-# Tracks that close land at 0.000 % (Silverstone with both presets, the FSAE endurance track with the
-# FSAE preset) and 1.095 % (the elevation circuit with GT3). Tracks that do not land at 6.465 % (the
-# FSAE endurance track with GT3), 13.461 % (Spa with FSAE) and 18.634 % (Spa with GT3). 2 % sits in
-# that empty band, so it separates the two groups without being fitted to either. It excludes Spa
-# with both presets and the FSAE endurance track with the GT3 preset.
+# Measured on the presets that ship with the engine: 0.000 % (Silverstone with both presets, the
+# FSAE endurance track with the FSAE preset), 1.095 % (the elevation circuit with GT3), 6.465 % (the
+# FSAE endurance track with GT3), 13.461 % (Spa with FSAE), 18.634 % (Spa with GT3 before the road
+# profile correction, 23.507 % after it).
 SEAM_CLOSURE_LIMIT_PCT = 2.0
+
+#: How far the start/finish segment may exceed the longitudinal limit the rest of the lap obeys
+#: before the lap is not reported as closed, in m/s2. A stated tolerance rather than an equality
+#: test against 0.0: the segment's demand is a difference of squares over a distance, so an exactly
+#: consistent seam can land a few ulp either side of zero (Spa with the FSAE preset reads 8.9e-16).
+SEAM_EXCESS_TOLERANCE_MS2 = 1e-6
 
 #: What the reported per-axle utilisation is measured against. It is the same basis the cornering
 #: limit bisects on, so the reported saturation and the limit cannot disagree about which axle is
@@ -856,9 +867,15 @@ class ApexLapEngine:
         )
         finite = np.all(np.isfinite(speed)) and np.all(speed > 0.0)
 
-        # Physical closure: a converged iteration can still leave the lap open, because the pass
-        # loop stops when v(0) stops moving, not when v(end) meets it. The gap is computed here,
-        # before the verdict, so the verdict can depend on it.
+        # final state at the converged profile
+        camber_final = np.zeros((4, n), dtype=float)
+        for k in range(4):
+            for node in range(n):
+                camber_final[k, node] = self._camber(k, float(travel[k, node]))
+
+        # The start and end speeds are one segment apart, so their difference is reported as a
+        # diagnostic and does not decide anything: on a circuit whose start/finish line sits inside
+        # a braking or acceleration zone they differ by design.
         seam_gap_ms = float("nan")
         seam_gap_pct = float("nan")
         if finite and self.track.closed:
@@ -866,11 +883,33 @@ class ApexLapEngine:
             seam_gap_pct = (
                 100.0 * seam_gap_ms / float(speed[0]) if float(speed[0]) > 0.0 else float("nan")
             )
+
+        # The start/finish segment is one more segment of the loop and must obey
+        # the same longitudinal limit as every other one. That, and not the difference between the
+        # two end speeds, is what makes a lap cyclic: moving the start/finish line to another node
+        # leaves the lap time unchanged while it moves the end-speed difference, so the difference
+        # cannot be the test.
+        seam_excess_ms2 = float("nan")
+        if finite and self.track.closed:
+            a_y_seam = float(speed[-1]) ** 2 * float(kappa_h[-1])
+            a_needed = (float(speed[0]) ** 2 - float(speed[-1]) ** 2) / (2.0 * ds)
+            cap = self._longitudinal_limit(
+                c,
+                n - 1,
+                float(speed[-1]),
+                a_y_seam,
+                float(lltd_node[-1]),
+                camber_final[:, -1],
+                braking=bool(a_needed < 0.0),
+            )
+            seam_excess_ms2 = max(0.0, abs(a_needed) - cap)
+
+        # Physical closure: the seam segment is within the limit the rest of the lap obeys.
         seam_closed = bool(
             finite
             and self.track.closed
-            and math.isfinite(seam_gap_pct)
-            and seam_gap_pct <= SEAM_CLOSURE_LIMIT_PCT
+            and math.isfinite(seam_excess_ms2)
+            and seam_excess_ms2 <= SEAM_EXCESS_TOLERANCE_MS2
         )
         # A run reports converged only when it converged and the lap closes. Reporting the first
         # while the second is false is how a lap that does not close came back looking like a result.
@@ -886,43 +925,19 @@ class ApexLapEngine:
                 "the lap time is not converged"
                 % (self.config.closure_tolerance_ms, passes_used)
             )
+        elif not seam_closed and not (
+            math.isfinite(seam_excess_ms2) and seam_excess_ms2 > SEAM_EXCESS_TOLERANCE_MS2
+        ):
+            warnings.append(
+                "the start/finish segment could not be evaluated against the car's longitudinal "
+                "limit, so the lap is not reported as closed"
+            )
         elif not seam_closed:
             warnings.append(
-                "the lap does not close: the start/finish speeds differ by %.3f m/s, %.3f %% of v(0), "
-                "past the %.1f %% closure limit. The profile is not cyclic, so the lap time is the "
-                "integral of a lap the car cannot repeat"
-                % (seam_gap_ms, seam_gap_pct, SEAM_CLOSURE_LIMIT_PCT)
+                "the lap does not close: the start/finish segment needs %.2f m/s2 more than the car "
+                "can deliver. The profile is not cyclic, so the lap time is the integral of a lap "
+                "the car cannot repeat" % seam_excess_ms2
             )
-
-        # final state at the converged profile
-        camber_final = np.zeros((4, n), dtype=float)
-        for k in range(4):
-            for node in range(n):
-                camber_final[k, node] = self._camber(k, float(travel[k, node]))
-
-        # The start/finish segment is one more segment of the loop and must obey
-        # the same longitudinal limit as every other one. Report its speed change
-        # and whether it is physically consistent, rather than presenting the
-        # seam speed's per-pass movement as a closure residual.
-        seam_excess_ms2 = float("nan")
-        if finite and self.track.closed:
-            a_y_seam = float(speed[-1]) ** 2 * float(kappa_h[-1])
-            a_needed = (float(speed[0]) ** 2 - float(speed[-1]) ** 2) / (2.0 * ds)
-            cap = self._longitudinal_limit(
-                c,
-                n - 1,
-                float(speed[-1]),
-                a_y_seam,
-                float(lltd_node[-1]),
-                camber_final[:, -1],
-                braking=bool(a_needed < 0.0),
-            )
-            seam_excess_ms2 = max(0.0, abs(a_needed) - cap)
-            if seam_excess_ms2 > 1e-6:
-                warnings.append(
-                    "the start/finish segment needs %.2f m/s2 more than the car can "
-                    "deliver; the profile is not cyclic at the seam" % seam_excess_ms2
-                )
 
         corner_loads = np.zeros((4, n), dtype=float)
         lat_g = np.zeros(n, dtype=float)

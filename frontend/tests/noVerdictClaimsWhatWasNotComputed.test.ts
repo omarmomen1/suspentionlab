@@ -71,19 +71,23 @@ function rendered(simResult: any): string {
     .replace(/&amp;/g, "&");
 }
 
-describe("the seam pill shows the gap that makes the lap non-cyclic", () => {
-  it("puts the gap and its percentage on the face, beside the words", () => {
-    const face = faceText(openSeam());
+describe("the seam pill shows the figure that decides the lap is not cyclic", () => {
+  it("puts the excess over the longitudinal limit on the face, beside the words", () => {
+    // The end-speed gap moved into the hover: beside the word CONVERGED a bare percentage read as
+    // the page contradicting itself. What decides closure is the excess, so that is the number on
+    // the face, and it is still reported there on a lap the engine refuses.
+    const face = faceText(openSeam({ seam_excess_ms2: 2.5 }));
     expect(face).toContain("SEAM NOT CLOSED");
-    expect(face).toContain("6.66");
-    expect(face).toContain("18.6");
+    expect(face).toContain("seam excess 2.50 m/s²");
   });
 
   it("does not let a zero per-pass delta be the only number beside the warning", () => {
-    const face = faceText(openSeam());
+    const face = faceText(openSeam({ seam_excess_ms2: 2.5 }));
     const pill = face.slice(face.indexOf("SEAM NOT CLOSED"));
-    // the face carries the gap before it carries the per-pass delta
-    expect(pill.indexOf("6.66")).toBeLessThan(pill.indexOf("per pass") === -1 ? Infinity : pill.indexOf("per pass"));
+    // the face carries the excess before it carries the per-pass delta
+    expect(pill.indexOf("seam excess")).toBeLessThan(
+      pill.indexOf("per pass") === -1 ? Infinity : pill.indexOf("per pass")
+    );
   });
 });
 
