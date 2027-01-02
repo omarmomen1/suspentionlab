@@ -211,7 +211,7 @@ export default function VnVPage() {
             <option value="quarter_car">Quarter Car (2-DOF Ride)</option>
             <option value="half_car">Half Car (4-DOF Pitch/Heave)</option>
             <option value="full_car">Full Car (7-DOF Rig)</option>
-            <option value="kinematics">Kinematics Solver (double-wishbone corner)</option>
+            <option value="kinematics">Kinematics Solver (double-wishbone corner only)</option>
             <option value="magic_formula">Pacejka MF5.2 Tire Model</option>
           </select>
           <button onClick={fetchMarkdownReport} className="inline-flex items-center gap-1.5 rounded border border-hairline px-2.5 py-1 text-xs font-semibold text-gray-200 hover:text-signal">
