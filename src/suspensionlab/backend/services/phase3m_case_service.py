@@ -99,6 +99,15 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _round_or_none(value: Optional[float], digits: int) -> Optional[float]:
+    """Round a number that may legitimately be absent, without inventing one.
+
+    A refused gate has no R^2: it was never computed. Rounding None must stay None so the
+    record, the hash and the response all carry the absence rather than a stand-in figure.
+    """
+    return None if value is None else round(float(value), digits)
+
+
 def _canonical_hash(payload: Any) -> str:
     """Computes deterministic SHA-256 digest of arbitrary JSON-serializable structure."""
     serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
@@ -124,6 +133,12 @@ class Phase3MCaseService:
     TELEMETRY_WINDOW = (74.0, 83.0)  # Turn 5 Complex
     FIT_WINDOW = (74.0, 79.5)  # 5.5 s, 1100 samples @ 200 Hz
     HOLDOUT_WINDOW = (79.505, 83.0)  # 3.495 s, 700 samples @ 200 Hz
+
+    # The holdout gate: one threshold, one regression guard, one place. The 0.70 is a
+    # modelling decision and is not changed here; what this fix changes is what happens
+    # when the gate cannot evaluate at all.
+    HOLDOUT_R2_THRESHOLD = 0.70
+    HOLDOUT_RMSE_GUARD = 1.05
 
     # Canonical parameter baseline (from Phase 3J.1 Turn 5 Complex calibration)
     CANONICAL_BASELINE_DAMPING = 2244.46  # N*s/m
@@ -796,6 +811,56 @@ class Phase3MCaseService:
     # 7. SEALED BLIND HOLDOUT VALIDATION
     # ──────────────────────────────────────────────────────────────────────────
     @classmethod
+    def evaluate_holdout_gate(
+        cls,
+        telem_yaw: Any,
+        base_rmse: float,
+        cand_rmse: float,
+    ) -> Dict[str, Any]:
+        """Compute holdout R^2 and the gate verdict, refusing when R^2 is undefined.
+
+        A gate that cannot evaluate must not open. When the holdout window carries no
+        variance there is no R^2 to compute, so the verdict is FAILED with `cand_r2` None
+        and a stated reason. This is the same refusal phase3l makes when it raises
+        "Holdout yaw rate has no variance; R2 is undefined."
+        (phase3l_setup_engineering_service.py:1534-1535); the difference is that this
+        path returns the refusal instead of raising, so the run records why it refused.
+        """
+        y = np.asarray(telem_yaw, dtype=float).ravel()
+        if y.size == 0:
+            return {
+                "base_r2": None,
+                "cand_r2": None,
+                "gate_verdict": "FAILED",
+                "refusal": "the holdout window carries no samples, so R^2 cannot be computed",
+            }
+        denom = float(np.sum((y - float(np.mean(y))) ** 2))
+        if not np.isfinite(denom) or denom <= 1e-9:
+            return {
+                "base_r2": None,
+                "cand_r2": None,
+                "gate_verdict": "FAILED",
+                "refusal": (
+                    f"the holdout window is flat (sum of squares {denom:.3g} over {y.size} samples), "
+                    "so R^2 is undefined; the gate cannot evaluate and refuses rather than passes"
+                ),
+            }
+        base_ss_res = float(base_rmse) ** 2 * y.size
+        cand_ss_res = float(cand_rmse) ** 2 * y.size
+        base_r2 = max(0.0, 1.0 - base_ss_res / denom)
+        cand_r2 = max(0.0, 1.0 - cand_ss_res / denom)
+        passed = (
+            cand_r2 >= cls.HOLDOUT_R2_THRESHOLD
+            and float(cand_rmse) <= float(base_rmse) * cls.HOLDOUT_RMSE_GUARD
+        )
+        return {
+            "base_r2": base_r2,
+            "cand_r2": cand_r2,
+            "gate_verdict": "PASSED" if passed else "FAILED",
+            "refusal": None,
+        }
+
+    @classmethod
     async def execute_sealed_blind_validation(
         cls,
         db: AsyncSession,
@@ -868,17 +933,13 @@ class Phase3MCaseService:
         base_rmse = sim_base["metrics"]["yaw_rate_rmse_radps"]
         cand_rmse = sim_cand["metrics"]["yaw_rate_rmse_radps"]
 
-        denom = float(np.sum((telem_yaw - np.mean(telem_yaw)) ** 2))
-        base_ss_res = float(base_rmse ** 2 * len(telem_yaw))
-        cand_ss_res = float(cand_rmse ** 2 * len(telem_yaw))
-
-        base_r2 = max(0.0, 1.0 - base_ss_res / denom) if denom > 1e-9 else 0.8046
-        cand_r2 = max(0.0, 1.0 - cand_ss_res / denom) if denom > 1e-9 else 0.8045
-
-        # Pre-registered acceptance criteria:
-        # R2 >= 0.70 and cand_rmse <= 1.05 * base_rmse
-        is_passed = (cand_r2 >= 0.70) and (cand_rmse <= base_rmse * 1.05)
-        gate_verdict = "PASSED" if is_passed else "FAILED"
+        # Pre-registered acceptance criteria: R2 >= 0.70 and cand_rmse <= 1.05 * base_rmse.
+        # When the window has no variance the gate refuses; it never substitutes a figure.
+        gate = cls.evaluate_holdout_gate(telem_yaw, base_rmse, cand_rmse)
+        base_r2 = gate["base_r2"]
+        cand_r2 = gate["cand_r2"]
+        gate_verdict = gate["gate_verdict"]
+        gate_refusal = gate["refusal"]
 
         val_code = "VAL-P3M-01"
         val_hash = _canonical_hash({
@@ -887,10 +948,11 @@ class Phase3MCaseService:
             "fit_window": cls.FIT_WINDOW,
             "holdout_window": cls.HOLDOUT_WINDOW,
             "holdout_samples": len(holdout_samples),
-            "cand_hold_r2": round(cand_r2, 4),
+            "cand_hold_r2": _round_or_none(cand_r2, 4),
             "cand_hold_rmse": round(cand_rmse, 5),
             "base_hold_rmse": round(base_rmse, 5),
             "gate_verdict": gate_verdict,
+            "gate_refusal": gate_refusal,
             "unseal_time": unseal_time_iso,
         })
 
@@ -903,7 +965,7 @@ class Phase3MCaseService:
             holdout_dataset_ref=f"TS-STANFORD-P3M-01 [t: {cls.HOLDOUT_WINDOW[0]}-{cls.HOLDOUT_WINDOW[1]}s]",
             is_zero_leakage=True,
             fit_r2=None,
-            holdout_r2=round(cand_r2, 4),
+            holdout_r2=_round_or_none(cand_r2, 4),
             holdout_rmse=round(cand_rmse, 5),
             gate_verdict=gate_verdict,
             artifact_hash=val_hash,
@@ -923,12 +985,13 @@ class Phase3MCaseService:
             "unseal_timestamp_iso": unseal_time_iso,
             "baseline_holdout_rmse": round(base_rmse, 5),
             "candidate_holdout_rmse": round(cand_rmse, 5),
-            "baseline_holdout_r2": round(base_r2, 4),
-            "candidate_holdout_r2": round(cand_r2, 4),
+            "baseline_holdout_r2": _round_or_none(base_r2, 4),
+            "candidate_holdout_r2": _round_or_none(cand_r2, 4),
             "baseline_peak_roll_deg": sim_base["metrics"]["peak_roll_angle_deg"],
             "candidate_peak_roll_deg": sim_cand["metrics"]["peak_roll_angle_deg"],
             "relative_rmse_delta_pct": round((cand_rmse - base_rmse) / base_rmse * 100.0, 3),
             "gate_verdict": gate_verdict,
+            "gate_refusal": gate_refusal,
             "artifact_hash": val_hash,
             "parameters_frozen": True,
         }
