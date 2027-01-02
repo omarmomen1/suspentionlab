@@ -1,7 +1,10 @@
 import { apiJson } from "./api";
 import type { DriveSpecIn } from "./driveLayout";
 
-export type { DriveBasis, DriveLayout, DriveSpecIn } from "./driveLayout";
+// DriveBasis is declared in this file, below; re-exporting it from ./driveLayout was a
+// duplicate that TypeScript refuses (the module has no such export) and would have failed
+// the build. Only the two types that live in that module are re-exported.
+export type { DriveLayout, DriveSpecIn } from "./driveLayout";
 
 export type ProvenanceTag =
   | "MEASURED"
