@@ -59,7 +59,7 @@ problem is never lost by being out of scope for a release.
 | B-8 | 2026-12-09 | The serial suite never runs the live Postgres check: `tests/test_integration_e2e.py` rewrites `DATABASE_URL` to sqlite at import | one line in that module, plus a re-read of what it changes | ⬜ OPEN - named from the shard proof on 2026-12-09 |
 | B-9 | 2026-12-09 | Two screens quote "ARB rate" in different units: /handling means a roll stiffness (Nm/rad), /setup-sensitivity means a rate at the wheel (kN/m) | a schema decision, then one canonical field per quantity | ⬜ OPEN - logged under Decision 6; the axis labels land now on both screens, the unification waits for after the release |
 | B-10 | 2026-12-09 | The handling model caps total brake torque at 3,000 Nm (`handling_model.py:192`), so a 3 s full-brake test from 30 m/s can only reach about 7.3 m/s² and leaves 8.07 m/s | raise the cap, then re-certify every golden that depends on the braking path | ⬜ OPEN - logged under Decision 13; the cap is labelled a model cap in the report until then |
-| B-11 | 2026-12-09 | A waking API is not distinguished from a cold start: the studio shows one sentence for both | frontend copy (landed in #517) plus one probe decision | 🟨 FIX LANDED, NOT VERIFIED - the copy merged at `bc1a8e13` and is deployed; the cold-start state itself has not been observed on production, so the waking sentence is unproven there |
+| B-11 | 2026-12-09 | A waking API is not distinguished from a cold start: the studio shows one sentence for both | frontend copy (landed in #517) plus one probe decision | 🟩 OBSERVED, REFRAMED - on a free instance the visitor never reaches the studio during a wake: they get Render's own hibernation page, which says the service is starting. The studio's sentence covers the already-loaded case. The fix landed in the wrong layer for the cold-start case, and the correct layer is the host. Dated 2027-01-02 |
 | B-12 | 2026-12-12 | One share leaves two `shared_reports` rows behind: two tokens 0.3 s apart for the same run | not sized - one reproduction first | ⬜ OPEN - two tokens, identical provenance and artifact hash, both resolving; cause not investigated |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
@@ -266,6 +266,25 @@ request that wakes a sleeping instance, or read the wake header and the 503 body
 already receives and say "starting up" from those. The second costs nothing, but a browser can
 only read that header if the API exposes it through CORS (`Access-Control-Expose-Headers`),
 which is worth checking before any copy depends on it. Dated 2026-12-09.
+
+**Observed on production, 2027-01-02.** At 05:32:15 local the API had been hibernating since its
+last request at about 05:02. A fresh browser session on `app.suspension-lab.workers.dev` returned
+Render's own hibernation page, not the studio: `INCOMING HTTP REQUEST DETECTED`, `SERVICE WAKING
+UP`, then a progress log through `ALLOCATING COMPUTE RESOURCES`, `PREPARING INSTANCE FOR
+INITIALIZATION`, `STARTING THE INSTANCE`, `ENVIRONMENT VARIABLES INJECTED`, `FINALIZING STARTUP`,
+`OPTIMIZING DEPLOYMENT`, `STEADY HANDS. CLEAN LOGS. YOUR APP IS ALMOST LIVE`, with `START BUILDING
+ON RENDER TODAY` and `APPLICATION LOADING` on the page. Once the instance came up the studio
+rendered normally on its own.
+
+What that settles: on a free instance the visitor never reaches the studio during a wake, because
+the studio's HTML is not served at all until the instance is already up. The distinction between a
+nap and a crash is made by Render, and it is made correctly. The waking sentence the studio
+carries can only appear in the different case where the page is already loaded and a later API
+call fails, which is a real case and not this one. So the fix landed in the wrong layer for the
+cold-start case: the layer that decides what a first visitor sees is the host, and the thirty
+seconds of Render's page is the free plan doing what the free plan does. Moving it means running
+the one service that must stay warm on a host that can also solve, not collapsing two services
+into one on a 512 MB instance that cannot. Dated 2027-01-02.
 
 **B-12 - one share can leave two rows behind.** On 2026-12-12 at 17:41:37Z the
 `shared_reports` table gained two rows for one simulation run
