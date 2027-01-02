@@ -4,6 +4,7 @@ import StatusPill from "./StatusPill";
 import EmptyState from "./EmptyState";
 import RunBadge from "./RunBadge";
 import TrustBadge from "../TrustBadge";
+import { StaleRunChip } from "../sim/StaleRunNotice";
 
 export interface VerdictHero {
   label: string;
@@ -29,6 +30,8 @@ export interface VerdictRailProps {
   action?: { label: string; onClick: () => void; loading?: boolean; disabled?: boolean };
   /** Extra notes or links (for example NextStepLink). */
   children?: React.ReactNode;
+  /** These numbers are from an earlier run than the inputs on screen. */
+  stale?: boolean;
 }
 
 function formatHero(h: VerdictHero): string | null {
@@ -43,7 +46,7 @@ function formatHero(h: VerdictHero): string | null {
 
 /** Right-hand verdict: one status pill, hero numbers with units, provenance and the primary solver action. */
 export default function VerdictRail({
-  status, statusDetail, statusLabel, heroes, solverVersion, runId, inputSha256, outputSha256, badge = "run", action, children,
+  status, statusDetail, statusLabel, heroes, solverVersion, runId, inputSha256, outputSha256, badge = "run", action, children, stale = false,
 }: VerdictRailProps) {
   // A run that never started has no values at all, so its rows say "Not run" rather than
   // "Not available": the second reads as though a solve ran and produced nothing.
@@ -53,7 +56,10 @@ export default function VerdictRail({
   return (
     <aside data-testid="verdict-rail" aria-label="Verdict" className="flex flex-col gap-3 rounded border border-hairline bg-panel p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Verdict</span>
+        <span className="flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Verdict</span>
+          {stale ? <StaleRunChip /> : null}
+        </span>
         <StatusPill status={status} detail={statusDetail} label={statusLabel} />
       </div>
       <dl className="space-y-2.5">
