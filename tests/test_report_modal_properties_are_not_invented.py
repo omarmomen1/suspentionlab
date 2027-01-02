@@ -98,17 +98,27 @@ def _db_returning(*results):
 
 
 @pytest.mark.asyncio
-async def test_an_overdamped_run_reports_no_damping_ratio():
+async def test_an_overdamped_run_reports_no_ratio_when_the_pair_belongs_to_neither_mass():
+    """The premise changed twice; the guard did not.
+
+    This run's sprung mode is overdamped and the only oscillation left belongs to neither mass.
+    The modal rework first read the overdamped mode's ratio off its own quadratic; the ruling
+    that followed is that in the mixed regime the coupling is a property of the whole system, so
+    neither mass gets a ratio when the pair cannot be assigned. The report therefore prints no
+    number, and says why.
+
+    What it must never print, on any of those premises, is c / (2 sqrt(k_s m_s)): the number #420
+    was written for, which ignores the motion ratio and the coupled mode.
+    """
     run = _run("RUN-000191", OVERDAMPED_C)
     hydrated = await report_service.hydrate_engineering_report(_db_returning(run), "RUN-000191")
 
-    # The solver refused a damping ratio, so the report carries no damping ratio.
+    modes = _solver_modes(OVERDAMPED_C)
+    assert modes["zeta_s"] is None and modes["mode_status_s"] == "MODE_NOT_SEPARABLE", modes
     assert hydrated["result"]["zeta_s"] is None
 
     damping = hydrated["metrics"]["Damping Ratio"]
-    assert "OVERDAMPED" in damping.upper(), (
-        f"an overdamped run must say so, not print a ratio: {damping!r}"
-    )
+    assert damping == "not reported: the remaining oscillation belongs to neither mass", damping
     assert "1.3606" not in damping, "the report still prints c/(2*sqrt(k_s*m_s)) as the damping ratio"
 
 
@@ -118,7 +128,11 @@ async def test_an_overdamped_run_reports_the_solvers_wheel_hop_frequency():
     hydrated = await report_service.hydrate_engineering_report(_db_returning(run), "RUN-000192")
 
     modes = _solver_modes(OVERDAMPED_C)
-    assert modes["zeta_s"] is None, "this damping rate is meant to leave no identifiable ratio"
+    # The pair at this damping rate belongs to neither mass, so both ratios are withheld with a
+    # status rather than invented - and the frequencies are still the solver's own, which is the
+    # half of this test that bites.
+    assert modes["zeta_s"] is None and modes["mode_status_s"] == "MODE_NOT_SEPARABLE", modes
+    assert modes["zeta_u"] is None and modes["mode_status_u"] == "MODE_NOT_SEPARABLE", modes
     assert hydrated["result"]["f_n_u"] == pytest.approx(round(float(modes["f_n_u"]), 3)), (
         "the wheel-hop frequency must be the solver's, not the 11.2 Hz literal"
     )

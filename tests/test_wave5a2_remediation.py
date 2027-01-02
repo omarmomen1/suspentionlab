@@ -388,7 +388,19 @@ def test_route_quarter_car_overdamped_serializes_200(monkeypatch):
     })
     assert r.status_code == 200, r.text
     res = r.json()["result"]
-    assert res["zeta_s"] is None and res["zeta_u"] is None
+    # This car's sprung mode is overdamped and its oscillating pair belongs to neither mass, so
+    # the mixed regime is too coupled to assign per-mass ratios: both are withheld and the route
+    # returns null rather than a number computed for half a mode.
+    from suspensionlab.physics.quarter_car import (
+        QuarterCarParams as _Params,
+        compute_modal_properties as _modal,
+    )
+
+    solver = _modal(_Params(c=50000.0, c_t=5000.0))
+    assert solver["zeta_s"] is None and solver["zeta_u"] is None, solver
+    assert solver["mode_status_s"] == "MODE_NOT_SEPARABLE"
+    assert res["zeta_s"] is None
+    assert res["zeta_u"] is None
     assert res["f_n_s"] > 0 and res["f_n_u"] > 0
 
 

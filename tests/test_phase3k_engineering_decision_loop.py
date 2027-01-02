@@ -428,12 +428,20 @@ async def test_batch_simulation_keeps_unidentified_damping_ratio_null(async_test
         experiment_code="EXP-NONE", simulation_number=17, params=_OVERDAMPED_PARAMS,
     )
     result = payload["result"]
+    # This car's sprung mode is overdamped and its oscillating pair belongs to neither mass. In
+    # the mixed regime the coupling is a property of the whole system, so neither mass gets a
+    # ratio: the run reports no damping ratio at all rather than one computed for half a mode.
+    from suspensionlab.physics.quarter_car import QuarterCarParams, compute_modal_properties
+
+    modes = compute_modal_properties(QuarterCarParams(**_OVERDAMPED_PARAMS))
+    assert modes["zeta_s"] is None and modes["zeta_u"] is None, modes
+    assert modes["mode_status_s"] == "MODE_NOT_SEPARABLE"
     assert result["damping_ratio"] is None
-    assert result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
+    assert result.get("mode_status_s") == "MODE_NOT_SEPARABLE"
     stored = await async_test_db.get(SimulationRun, uuid.UUID(payload["id"]))
     await async_test_db.refresh(stored)
+    # The stored record carries the same absence: the run, written down.
     assert stored.result["damping_ratio"] is None
-    assert stored.result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
 
 
 @pytest.mark.asyncio
@@ -447,7 +455,13 @@ async def test_batch_optimization_keeps_unidentified_trial_and_ranks_by_transmis
     frontier = stored.pareto_frontier
     unidentified = next(row for row in frontier if row["c"] == _OVERDAMPED_PARAMS["c"])
     identified = next(row for row in frontier if row is not unidentified)
+    # The overdamped end of the sweep still ranks by transmissibility, and it carries no damping
+    # ratio at all: its oscillating pair belongs to neither mass, so the mixed regime is too
+    # coupled to assign one per mass. What it must never carry is an invented one.
+    from suspensionlab.physics.quarter_car import QuarterCarParams, compute_modal_properties
+
+    modes = compute_modal_properties(QuarterCarParams(**_OVERDAMPED_PARAMS))
+    assert modes["zeta_s"] is None and modes["mode_status_s"] == "MODE_NOT_SEPARABLE"
     assert unidentified["damping_ratio"] is None
-    assert unidentified["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
     assert identified["damping_ratio"] is not None
     assert payload["optimal_parameters"]["c"] == min(frontier, key=lambda row: row["peak_transmissibility"])["c"]

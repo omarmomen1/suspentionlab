@@ -937,7 +937,14 @@ async def hydrate_engineering_report(
             else (
                 "OVERDAMPED (no modal damping ratio identifiable)"
                 if mode_status == "OVERDAMPED_OR_UNIDENTIFIED"
-                else MODAL_PROPERTIES_UNAVAILABLE
+                else (
+                    # The sprung ratio is withheld because the only oscillation left belongs to
+                    # neither mass. Saying "overdamped" here would be false: something in this
+                    # setup is still oscillating, it just is not the sprung mass's mode.
+                    "not reported: the remaining oscillation belongs to neither mass"
+                    if mode_status == "MODE_NOT_SEPARABLE"
+                    else MODAL_PROPERTIES_UNAVAILABLE
+                )
             )
         ),
     }
