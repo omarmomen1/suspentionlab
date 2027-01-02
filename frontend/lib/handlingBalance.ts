@@ -44,6 +44,23 @@ export function kusAtLimitLabel(warnings: string[] | null | undefined): string {
   return rcHeightsDefaulted(warnings) ? KUS_AT_LIMIT_DEFAULT_RC_LABEL : KUS_AT_LIMIT_KC_LABEL;
 }
 
+/**
+ * The label before any solve has returned a notice. No warnings exist yet, so nothing on the page
+ * has read the heights behind the 1 G number and it cannot name a source. It names none of them
+ * rather than guessing at one, and it still says which quantity is in doubt, because the rule above
+ * is that the 1 G reading is never quoted bare.
+ */
+export const KUS_AT_LIMIT_UNSOLVED_LABEL = "Understeer at 1 G, RC not known yet";
+
+/**
+ * The 1 G label for the page. `hasResults` is whether a solve has returned a diagram; only then
+ * does a warning list describe the heights behind the number, and only then may a source be named.
+ * Once it has, this is exactly kusAtLimitLabel: the defaulted-versus-K&C choice is untouched.
+ */
+export function kusAtLimitHeroLabel(hasResults: boolean, warnings: string[] | null | undefined): string {
+  return hasResults ? kusAtLimitLabel(warnings) : KUS_AT_LIMIT_UNSOLVED_LABEL;
+}
+
 export const KUS_DASH_REASON =
   "A dash means this car reaches its limit below 1 G, so the sweep has no point at 1 G to read.";
 
