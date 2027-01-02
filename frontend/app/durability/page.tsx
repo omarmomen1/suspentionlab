@@ -15,6 +15,7 @@ import { CockpitNumber, panelClassName, panelVisibility } from "../../components
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
 import { springRateLabel } from "../../lib/springRateAxis";
+import { runWasNotStarted, verdictStatusFor } from "../../lib/runRefusal";
 
 /** The durability model converts with k_w = k_s * MR^2 (physics/quarter_car.py:220), so this is a seat rate. */
 export const DURABILITY_SPRING_RATE_LABEL = springRateLabel("seat");
@@ -119,7 +120,10 @@ function DurabilityDashboard() {
       });
       if (!resp.ok) {
         const d = await resp.json().catch(() => null);
-        setError(problemFromResponse(resp, d, "Analysis failed"));
+        // A refused run was never analysed, so the alert must not say the analysis failed. The
+        // server's own sentence is kept; only the fallback title changes.
+        const refused = runWasNotStarted({ status: resp.status, message: JSON.stringify(d ?? {}) });
+        setError(problemFromResponse(resp, d, refused ? "Run not started" : "Analysis failed"));
         return;
       }
       setResult(await resp.json());
@@ -179,7 +183,7 @@ function DurabilityDashboard() {
       leftCards={
         <>
           <VerdictRail
-            status={loading ? "RUNNING" : error ? "FAILED" : result ? "OK" : "NOT_RUN"}
+            status={loading ? "RUNNING" : error ? verdictStatusFor(error) : result ? "OK" : "NOT_RUN"}
             statusLabel={loading ? "Working" : error ? "Failed" : result ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/simulate/durability"

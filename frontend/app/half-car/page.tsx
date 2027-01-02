@@ -34,6 +34,7 @@ import { formatApiError } from "../../lib/api_client";
 import { computePsd } from "../../lib/fft";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
+import { verdictStatusFor } from "../../lib/runRefusal";
 
 /** half_car.py has no motion ratio: the field is used as the axle spring rate at the wheel. */
 export const halfCarSpringRateLabel = (axle: "Front" | "Rear") =>
@@ -274,7 +275,7 @@ function HalfCarDashboard() {
       leftCards={
         <>
           <VerdictRail
-            status={isRunning ? "RUNNING" : results?.error ? "FAILED" : r ? "OK" : "NOT_RUN"}
+            status={isRunning ? "RUNNING" : results?.error ? verdictStatusFor(results.error) : r ? "OK" : "NOT_RUN"}
             statusLabel={isRunning ? "Working" : results?.error ? "Failed" : r ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/simulate/half-car"

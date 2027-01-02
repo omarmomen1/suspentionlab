@@ -19,6 +19,7 @@ import SetupDiffViewer from "../../components/sim/SetupDiffViewer";
 import { INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 import { createAdoptedInputsGate, createDebouncedRunner, solveDebounceMs, type DebouncedRunner } from "../../lib/solveSchedule";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { verdictStatusFor } from "../../lib/runRefusal";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -367,7 +368,7 @@ function SetupSensitivityContent() {
       leftCards={
         <>
           <VerdictRail
-            status={loading && !result ? "RUNNING" : error ? "FAILED" : hasRun ? "OK" : "NOT_RUN"}
+            status={loading && !result ? "RUNNING" : error ? verdictStatusFor(error) : hasRun ? "OK" : "NOT_RUN"}
             statusLabel={loading && !result ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/lapsim/sensitivity"
