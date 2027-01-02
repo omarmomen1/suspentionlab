@@ -38,9 +38,11 @@ const SECTIONS = [
 export default function DocsPage() {
   return (
     <div className="min-h-full bg-black pt-[44px]">
-      <div className="max-w-6xl mx-auto px-6 py-12 flex gap-12">
+      {/* One column below the desktop breakpoint: at 390 the two-column layout left the
+            content 102 px wide and clipped the reference table. */}
+      <div className="max-w-6xl mx-auto px-6 py-12 flex flex-col gap-8 lg:flex-row lg:gap-12">
         {/* Sidebar */}
-        <div className="w-48 shrink-0 sticky top-16 self-start">
+        <div className="w-full shrink-0 lg:w-48 lg:sticky lg:top-16 lg:self-start">
           <p className="text-xs font-bold text-zinc-300 uppercase tracking-widest mb-3">Contents</p>
           <nav className="space-y-1">
             {SECTIONS.map((s) => (
@@ -106,8 +108,10 @@ export default function DocsPage() {
             <h2 className="text-2xl font-semibold text-white mb-6 flex items-center gap-2">
               <Settings2 size={20} className="text-signal" /> Input Parameters
             </h2>
-            <div className="overflow-hidden rounded-xl border border-[#1e1e1e]">
-              <table className="w-full text-sm">
+            {/* The table scrolls inside its own container rather than being clipped: five
+                columns do not fit a phone, and clipped columns cannot be reached at all. */}
+            <div className="overflow-x-auto rounded-xl border border-[#1e1e1e]">
+              <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="bg-[#111113] border-b border-[#1e1e1e]">
                     <th className="px-5 py-3 text-left text-xs font-bold text-zinc-300 uppercase tracking-wider">Symbol</th>
