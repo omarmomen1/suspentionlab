@@ -157,7 +157,16 @@ class Trial(Base):
             "telemetry_storage_remaining_bytes": max(0, self.telemetry_storage_limit_bytes - self.telemetry_storage_used_bytes),
             "vehicle_project_limit": self.vehicle_project_limit,
             "vehicle_project_count": self.vehicle_project_count,
-            "vehicles_remaining": max(0, self.vehicle_project_limit - self.vehicle_project_count),
+            # There is no remaining count to report. vehicle_project_count is a provisioning
+            # constant - 1, the seeded evaluation vehicle - not a tally of what the account holds:
+            # a fresh trial reports 1 of 1 used and 0 remaining while three seeded setups sit in
+            # its workspace. A remainder computed from it told every new user they were at a limit
+            # they were not at. The trial includes one vehicle, configured from a seeded setup.
+            "vehicles_remaining": None,
+            "vehicle_note": (
+                "Your evaluation includes one vehicle. Open a seeded setup and enter your own "
+                "numbers in it."
+            ),
             "evaluation_title": self.evaluation_title,
             "contact_email": self.contact_email,
         }
