@@ -25,6 +25,13 @@ const PACK_URL =
   "https://suspendlab.gumroad.com/l/setup-report-pack";
 const CONTACT_EMAIL = "omarmomen685@gmail.com";
 const SAMPLE_PDF = "/samples/SR3_XXR_factory_baseline_sample.pdf";
+// The lap telemetry report is a separate, cheaper product (one iRacing lap, six pages) and is
+// deliberately its own block below the three setup-report cards rather than a fourth card: it is
+// a different thing, and putting it in the same row would read as a cheaper version of the
+// EUR 300 report. Both links were read from the live store, and the sample is the primary action
+// because it is the only thing a stranger can check without paying.
+const LAP_REPORT_URL = "https://suspendlab.gumroad.com/l/lap-report";
+const LAP_SAMPLE_URL = "https://suspendlab.gumroad.com/l/lap-report-sample";
 
 export const metadata: Metadata = {
   title: "Setup reports | SuspensionLab",
@@ -430,6 +437,57 @@ export default function SetupReportsPage() {
             <li className="rounded-xl border border-hairline bg-panel px-4 py-3">Three working days from the last number arriving</li>
             <li className="rounded-xl border border-hairline bg-panel px-4 py-3">Delivered as a PDF</li>
           </ul>
+        </section>
+
+        {/* The lap report. A different product, so its own quieter block rather than a fourth card. */}
+        <section aria-labelledby="lap-report" className="mt-16">
+          <h2 id="lap-report" className="font-display text-2xl text-white">
+            One lap, read properly
+          </h2>
+          <div className="mt-6 rounded-2xl border border-hairline bg-panel p-6">
+            <p className="text-sm text-zinc-300 leading-relaxed max-w-2xl">
+              Send one iRacing telemetry export and you get a six-page PDF of what that lap
+              actually did: speed and pedal traces, lateral and longitudinal g, a g-g diagram,
+              corner-by-corner entry, minimum and exit speed, and the time spent loaded in each.
+              Every figure is tagged MEASURED, DERIVED or ASSUMPTION, so you can see which is
+              which, and the file&apos;s sha256 is printed so you can prove which data every number
+              came from.
+            </p>
+            <p className="text-sm text-zinc-400 mt-3 leading-relaxed max-w-2xl">
+              It is not setup advice, it does not predict a lap time, and it does not tell you why
+              the car did anything. Two laps of the same car on the same track can go into one
+              report, side by side.
+            </p>
+            <p className="text-sm text-zinc-400 mt-3 leading-relaxed max-w-2xl">
+              <span className="text-zinc-200">This one is iRacing only</span>, and it reads a
+              single export format: the 18-column CSV whose header starts{" "}
+              <span className="font-mono text-xs text-zinc-300">Speed,LapDistPct</span> and ends{" "}
+              <span className="font-mono text-xs text-zinc-300">PositionType</span>. The script
+              reads that header and refuses any other layout instead of guessing at it. If you
+              drive Assetto Corsa, ACC, rFactor or anything else, this report is not for you.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <a
+                href={LAP_SAMPLE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
+              >
+                Read the free sample <ArrowRight size={16} />
+              </a>
+              <a
+                href={LAP_REPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-hairline text-zinc-200 hover:border-signal/40 transition-colors"
+              >
+                Buy the lap report - $15
+              </a>
+            </div>
+            <p className="text-xs text-zinc-500 mt-3">
+              The sample is a real lap, run through the same script as every paid report.
+            </p>
+          </div>
         </section>
 
         {/* What to send */}
