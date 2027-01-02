@@ -1265,7 +1265,6 @@ export default function EvaluationPage() {
             {[
               { href: "/kinematics", name: "Kinematics", title: "3D Hardpoints", sub: "Double Wishbone CAE" },
               { href: "/handling", name: "Handling", title: "Yaw & Balance", sub: "Kus & Magic Formula" },
-              { href: "/lap-sim", name: "Lap Sim", title: "Lap Simulation", sub: "Sectors & Velocity Map" },
               { href: "/correlation", name: "Telemetry", title: "Investigation", sub: "Sim vs Logged Overlays" },
               { href: "/quarter-car", name: "Quarter Car", title: "Dynamic Ride", sub: "2-DOF Solver & Freq" },
             ].map((s) => (

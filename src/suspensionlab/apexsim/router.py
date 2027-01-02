@@ -386,6 +386,9 @@ def _run_payload(
     return {
         "run": result.to_contract_dict(),
         "aero_model_range": aero_model_range_report(result, manifest),
+        # What the drive layout changes and what it must not: reported with every run so no page
+        # can return a drive-dependent number without saying which axle drove the car.
+        "drive": manifest.drive_basis(),
         "truth_manifest": {
             "vehicle": manifest.to_dict(),
             "validation": validation.to_dict(),

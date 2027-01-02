@@ -91,7 +91,12 @@ describe("the Pareto optimizer is Pro on both sides", () => {
 
   it("and batch-optimize carries the PRO dependency", () => {
     const src = readRepo("src/suspensionlab/backend/api/routes/experiment_routes.py");
-    expect(src).toContain('@router.post("/batch-optimize", dependencies=_PRO_ONLY)');
+    // The decorator is spread over several lines now that the route answers 202 with a job,
+    // so match the decorator block rather than one exact line of it.
+    const decorator = src.match(
+      /@router\.post\(\s*"\/batch-optimize",[\s\S]{0,200}?dependencies=_PRO_ONLY,?\s*\)/
+    );
+    expect(decorator).not.toBeNull();
   });
 });
 

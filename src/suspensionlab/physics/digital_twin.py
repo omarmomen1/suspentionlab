@@ -233,8 +233,16 @@ def create_digital_twin_from_calibration(
         for p in calibration_report.calibrated_parameters:
             cal_map[p.parameter_name] = p.calibrated_value
             rel_se = (p.std_error / max(abs(p.calibrated_value), 1e-6)) * 100.0
-            uncertainties.append(rel_se)
+            # MR's spread is the SD of its stated prior, not a Fisher standard error: the
+            # data cannot identify MR, the report says so, and folding it into the mean
+            # would let a prior widen a figure the reader takes as measurement noise.
+            if p.parameter_name == "MR":
+                spread_kind = "prior"
+            else:
+                uncertainties.append(rel_se)
+                spread_kind = "fisher"
             unc_map[p.parameter_name] = {
+                "spread_kind": spread_kind,
                 "std_error": p.std_error,
                 "ci_95_lower": getattr(p, "ci_95_lower", p.calibrated_value - 1.96 * p.std_error),
                 "ci_95_upper": getattr(p, "ci_95_upper", p.calibrated_value + 1.96 * p.std_error),
@@ -242,7 +250,10 @@ def create_digital_twin_from_calibration(
                 "confidence": p.confidence,
             }
 
-    mean_uncertainty = float(np.mean(uncertainties)) if uncertainties else 2.5
+    # No Fisher spread at all is not a 2.5 percent spread. The old default invented a
+    # figure for a twin whose parameters had no standard error, and MR's prior is not a
+    # stand-in for one: with nothing measured there is no mean to report.
+    mean_uncertainty = float(np.mean(uncertainties)) if uncertainties else None
     if hasattr(calibration_report, "validation_r2") and calibration_report.validation_r2 is not None:
         holdout_r2 = float(calibration_report.validation_r2)
     elif hasattr(calibration_report, "holdout_r2") and calibration_report.holdout_r2 is not None:
@@ -355,7 +366,7 @@ def create_digital_twin_from_calibration(
         calibration_sessions=session_ids,
         calibrated_samples_count=samples_count,
         validation_score_pct=val_score,
-        uncertainty_pct=round(mean_uncertainty, 2),
+        uncertainty_pct=(round(mean_uncertainty, 2) if mean_uncertainty is not None else None),
         operating_range=op_range,
         calibration_result=cal_res,
         lineage=lineage,

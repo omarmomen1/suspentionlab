@@ -27,9 +27,18 @@ export function quarterCarLedgerRows(r: Record<string, any> | null, params: Reco
 /**
  * A solver row is never stamped VERIFIED here: the ledger has no baseline or measured
  * reference to verify against. A passing run shows as "No baseline" instead.
+ *
+ * A row is not stamped with the page's model-validity tier either. The page verdict says
+ * something about the model (an unvalidated model reads WARNING on every solve), and copying
+ * that onto every metric made a clean run look like nine warnings. Only a run that actually
+ * failed carries its failure down to the rows; everything else reads "No baseline", which is
+ * the true statement about a number with nothing to compare it to.
  */
 function solverStatus(runStatus: string): { status: string; statusLabel?: string } {
-  return runStatus === "VERIFIED" || runStatus === "NOT_RUN" ? { status: "NOT_RUN", statusLabel: "No baseline" } : { status: runStatus };
+  if (runStatus === "FAILED" || runStatus === "OUT_OF_DOMAIN" || runStatus === "OUT-OF-DOMAIN") {
+    return { status: runStatus };
+  }
+  return { status: "NOT_RUN", statusLabel: "No baseline" };
 }
 
 export function fullCarLedgerRows(r: Record<string, any> | null, params: Record<string, any> | null, runStatus: string, source: string): LedgerRow[] {

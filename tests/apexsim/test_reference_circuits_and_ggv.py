@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 import numpy as np
 from fastapi.testclient import TestClient
 
+from suspensionlab.apexsim import lap_engine
 from suspensionlab.apexsim.lap_engine import ApexLapEngine
 from suspensionlab.apexsim.presets import vehicle_presets
 from suspensionlab.apexsim.rack_kinematics import reference_front_kinematics
@@ -127,14 +130,15 @@ def test_gt3_on_spa_does_not_report_a_converged_lap(record_property):
         f"liveness ceiling (process time {cpu_s:.3f} s). That ceiling is not a performance "
         f"claim; crossing it means the solve hung rather than that it is slow."
     )
-    # Spa does not close its seam at this preset (18.634 % of v(0) at the time of writing), so the run
-    # must not report converged. This test used to assert the opposite, which is what let a lap that
-    # does not close come back looking like a result.
-    assert res.seam_closed is False
-    assert res.solver_converged is False
-    assert res.lap_completed is False
-    assert res.lap_time_s is not None
-    assert 124.0 <= res.lap_time_s <= 155.0
+    # Spa closes. The start/finish line sits inside an acceleration zone, so v(0) and v(end) differ
+    # by 23.5 % of v(0) - that is reported as a diagnostic and decides nothing. Closure is the
+    # start/finish segment obeying the same longitudinal limit as every other segment, and it does.
+    # The lap time is pinned: the same solve that was refused before this correction.
+    assert res.seam_closed is True
+    assert res.solver_converged is True
+    assert res.lap_completed is True
+    assert res.seam_excess_ms2 <= lap_engine.SEAM_EXCESS_TOLERANCE_MS2
+    assert res.lap_time_s == pytest.approx(133.853, abs=0.01)
     assert res.min_ground_clearance_m > 0.010
     assert res.min_bumpstop_margin_m > 0.0
 

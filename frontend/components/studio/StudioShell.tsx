@@ -8,6 +8,7 @@ import NumbersColumn, { NumbersColumnProps } from "./NumbersColumn";
 import StudioFooter, { StudioFooterProps } from "./StudioFooter";
 import ViewModeToggle from "./ViewModeToggle";
 import { SOLVER_FRAME_NOTE } from "../../lib/frameConvention";
+import { driveLayoutLine } from "../../lib/driveLayout";
 import { CockpitNumber, StudioItem, ViewMode } from "./viewMode";
 
 export type { CockpitNumber } from "./viewMode";
@@ -93,6 +94,7 @@ export default function StudioShell({
   children,
 }: StudioShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const driveNote = driveLayoutLine(pageId);
   const iconButton =
     "p-1.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-40 disabled:hover:text-zinc-500 transition-colors";
 
@@ -116,6 +118,19 @@ export default function StudioShell({
             >
               {SOLVER_FRAME_NOTE}
             </p>
+            {/* Which axle drives, said on the page rather than left to a number that comes back
+                unchanged. A page that reads a layout says what it changes and what it must not
+                change; a page that does not says so. Rendered from one map so no page can stay
+                silent: see lib/driveLayout.ts. */}
+            {driveNote ? (
+              <p
+                data-testid="drive-layout-note"
+                className="mt-0.5 text-xs leading-snug text-zinc-400"
+                title="Whether this page's numbers depend on which axle drives the car"
+              >
+                {driveNote}
+              </p>
+            ) : null}
           </div>
 
           {methodLabel ? (

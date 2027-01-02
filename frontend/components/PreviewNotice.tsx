@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-// Preview build notice. One line, part of the page chrome, no layout shift: it is a
+// Development notice. One line, part of the page chrome, no layout shift: it is a
 // shrink-0 strip between the scrolling main area and the footer.
 //
 // Dismissal is session-scoped on purpose. sessionStorage dies with the tab, so the next
@@ -26,7 +26,7 @@ export default function PreviewNotice() {
   return (
     <div
       role="note"
-      aria-label="Preview build notice"
+      aria-label="Development notice"
       className="shrink-0 flex items-center gap-3 border-t border-[rgba(255,255,255,0.10)] bg-[#0C0F12] px-6 py-1.5 text-xs leading-[1.4] text-zinc-400"
     >
       {/* Wrapped, not truncated: the sentence names the one thing a first-time visitor has to know
@@ -36,8 +36,8 @@ export default function PreviewNotice() {
           aria-hidden
           className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[#C8F04B] align-middle"
         />
-        <span className="font-medium text-[#C8F04B]">Preview build.</span>{" "}
-        Under active development, running on free hosting, so solves can be slow.
+        <span className="font-medium text-[#C8F04B]">In active development.</span>{" "}
+        Features land as they are finished.
       </p>
       <button
         type="button"
