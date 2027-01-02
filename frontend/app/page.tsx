@@ -103,9 +103,6 @@ export default function HomePage() {
               <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
                 Open ApexSim 2.0 Studio -&gt;
               </Link>
-              <Link href="/lap-sim" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
-                Launch ApexSim Lap Studio -&gt;
-              </Link>
               <Link href="/kinematics" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
                 Open Kinematics Sandbox -&gt;
               </Link>

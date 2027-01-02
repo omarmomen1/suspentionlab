@@ -383,8 +383,11 @@ describe("PricingPage Gumroad Studio Tiers", () => {
 describe("Landing Page, Offline Fonts, Settings #billing & Env Files", () => {
   it("renders the V2 landing page: hero CTAs, Benchmark Wall, claims ledger and open pricing", () => {
     const html = renderWithAuth(null, React.createElement(HomePage));
-    expect(html).toContain("Launch ApexSim Lap Studio");
-    expect(html).toContain('href="/lap-sim"');
+    // The v1 lap sim came out of the UI on the owner's instruction, so the hero no longer
+    // advertises it under an ApexSim-sounding name. The hero's second action is the
+    // Kinematics Sandbox, which is asserted on the next line.
+    expect(html).not.toContain("Launch ApexSim Lap Studio");
+    expect(html).not.toContain('href="/lap-sim"');
     expect(html).toContain("Open Kinematics Sandbox");
     expect(html).toContain('href="/kinematics"');
     expect(html).toContain("View Pro &amp; Team Passes ($79/mo)");
