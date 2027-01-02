@@ -170,12 +170,20 @@ export default function HomePage() {
             <p className="mt-2 text-xs leading-relaxed text-gray-300">{FAILED_CLAIM.evidence}</p>
           </div>
 
-          <ul className="space-y-2">
+          {/* The open claims keep their full evidence behind a disclosure rather than being deleted:
+              at this page's height a collapsed summary costs one line and the reason is one click
+              away, which is the trade for anything that will not fit. */}
+          <ul className="space-y-1">
             {OPEN_CLAIMS.map((c) => (
-              <li key={c.claim} className="flex flex-wrap items-baseline gap-2 text-xs text-gray-300">
-                <StatusPill status={c.status} />
-                <span className="font-medium text-white">{c.claim}</span>
-                <span className="text-gray-400">{c.evidence}</span>
+              <li key={c.claim}>
+                <details className="group">
+                  <summary className="flex cursor-pointer flex-wrap items-baseline gap-2 text-xs text-gray-300">
+                    <StatusPill status={c.status} />
+                    <span className="font-medium text-white">{c.claim}</span>
+                    <span className="text-gray-500 group-open:hidden">why</span>
+                  </summary>
+                  <p className="mt-1 pl-1 text-xs leading-relaxed text-gray-400">{c.evidence}</p>
+                </details>
               </li>
             ))}
           </ul>
