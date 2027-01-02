@@ -14,6 +14,7 @@ import { SETUP_ENG_INVENTORY, SETUP_ENG_PANELS } from "../../components/studio/i
 import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { apiFetch } from "../../lib/api";
 import PlanGate from "../../components/PlanGate";
+import { verdictStatusFor } from "../../lib/runRefusal";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -233,7 +234,7 @@ function SetupEngineeringInner() {
       leftCards={
         <>
           <VerdictRail
-            status={busy && !manifest ? "RUNNING" : error ? "FAILED" : populated ? "OK" : "NOT_RUN"}
+            status={busy && !manifest ? "RUNNING" : error ? verdictStatusFor(error) : populated ? "OK" : "NOT_RUN"}
             statusLabel={busy && !manifest ? "Working" : error ? "Failed" : populated ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/setup-engineering/manifest"

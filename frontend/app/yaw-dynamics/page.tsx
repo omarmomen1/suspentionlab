@@ -21,6 +21,7 @@ import {
   type YawPageParams, type YawSolverParams,
 } from "../../lib/yawVehicle";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
+import { verdictStatusFor } from "../../lib/runRefusal";
 
 interface StabilityMetrics {
   understeer_gradient_deg_per_g: number;
@@ -258,7 +259,7 @@ function YawDynamicsDashboard() {
       leftCards={
         <>
           <VerdictRail
-            status={loading ? "RUNNING" : error ? "FAILED" : hasRun ? "OK" : "NOT_RUN"}
+            status={loading ? "RUNNING" : error ? verdictStatusFor(error) : hasRun ? "OK" : "NOT_RUN"}
             statusLabel={loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/intelligence/yaw + transient"

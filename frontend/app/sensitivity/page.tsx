@@ -23,6 +23,7 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { SENSITIVITY_INVENTORY, SENSITIVITY_PANELS } from "../../components/studio/inventories-setup-analysis";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { GRID, INK, LIME, limeLayout } from "../../lib/chartTheme";
+import { verdictStatusFor } from "../../lib/runRefusal";
 
 const nf = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const LIME_SCALE: [number, string][] = [[0, "#10140a"], [1, LIME]];
@@ -213,7 +214,7 @@ function SensitivitySweepDashboard() {
       leftCards={
         <>
           <VerdictRail
-            status={isRunning ? "RUNNING" : results?.error ? "FAILED" : solved ? "OK" : "NOT_RUN"}
+            status={isRunning ? "RUNNING" : results?.error ? verdictStatusFor(results.error) : solved ? "OK" : "NOT_RUN"}
             statusLabel={isRunning ? "Running" : results?.error ? "Failed" : solved ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/simulate/sweep"
