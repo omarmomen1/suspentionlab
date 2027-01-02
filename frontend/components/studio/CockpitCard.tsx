@@ -2,6 +2,7 @@
 
 import { CockpitNumber } from "./viewMode";
 import ProvenanceBadge from "../sim/ProvenanceBadge";
+import { ledgerEntry } from "../../lib/numberLedger";
 
 const TONE: Record<string, string> = {
   ok: "text-signal",
@@ -28,6 +29,12 @@ function layout(count: number): { cols: 1 | 2 | 3; spanLast: boolean } {
   if (count === 5) return { cols: 2, spanLast: true };
   if (count === 6) return { cols: 3, spanLast: false };
   return { cols: 3, spanLast: false };
+}
+
+/** The ledger's simulation row for a number, or undefined when the number is not one. */
+function simulationEntry(id: string) {
+  const entry = ledgerEntry(id);
+  return entry?.cls === "SIMULATION" ? entry : undefined;
 }
 
 /** Long values shrink instead of wrapping: a value broken over two lines reads as two values. */
@@ -97,6 +104,18 @@ export default function CockpitCard({ numbers, emptyMessage }: CockpitCardProps)
                   testId={`provenance-${n.id}`}
                   className="ml-1.5"
                 />
+              ) : null}
+              {/* A page that knows its number's origin says so with the badge above. A page
+                  that does not still gets the ledger's verdict: a number whose value moves
+                  with an assumed constant is marked SIM rather than left looking measured. */}
+              {!n.provenance && simulationEntry(n.id) ? (
+                <span
+                  data-testid={`simulation-${n.id}`}
+                  title={`SIMULATION: ${simulationEntry(n.id)!.reason} Closes with: ${simulationEntry(n.id)!.closesWith}`}
+                  className="ml-1.5 inline-block rounded border border-amber-500/50 px-1 py-px align-middle font-mono text-xs tracking-wide text-amber-300"
+                >
+                  SIM
+                </span>
               ) : null}
             </dt>
             <dd className={`mt-1 flex flex-wrap items-baseline gap-x-1 font-mono leading-none tabular-nums ${TONE[n.tone ?? "ok"]} ${valueClass(n.value)}`}>

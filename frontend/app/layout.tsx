@@ -13,6 +13,7 @@ import PromptModalHost from "../components/sim/ModalHost";
 import NavigationProgressBar from "../components/NavigationProgressBar";
 import Navbar from "../components/Navbar";
 import PreviewNotice from "../components/PreviewNotice";
+import SimulationNotice from "../components/sim/SimulationNotice";
 
 // V2 type system. Archivo for headings (variable width axis is not requested, so the
 // standard Archivo face is the fallback for "Archivo Expanded"), Inter for UI text,
@@ -64,6 +65,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 className="flex-1 overflow-y-auto bg-black custom-scrollbar relative focus:outline-none"
               >
                 <div className="relative z-10 w-full min-h-full">
+                  <SimulationNotice />
                   {children}
                 </div>
               </main>

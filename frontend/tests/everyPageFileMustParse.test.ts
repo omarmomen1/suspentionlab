@@ -42,6 +42,10 @@ describe("every source file the app ships parses", () => {
     expect(FILES.length).toBeGreaterThan(150);
   });
 
+  // The parse below runs over every page, layout and lib module, so its cost grows with the tree
+  // by design. A 737-line addition to that tree pushed it past vitest's 5 s default and failed
+  // the guard on time rather than on a syntax error, which says nothing about the files. The
+  // timeout is the only thing raised here; the assertion and what it covers are untouched.
   it("has no syntactic error in any of them", () => {
     const failures: string[] = [];
     for (const file of FILES) {
@@ -62,5 +66,5 @@ describe("every source file the app ships parses", () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 20_000);
 });
