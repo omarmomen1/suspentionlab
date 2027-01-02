@@ -415,7 +415,7 @@ function OptimizeContent() {
             </Callout>
           ) : null}
           <StudioCard title="Other optimizers" testId="optimize-other-optimizers">
-            <p className="mb-1 text-xs text-gray-400">Separate endpoints, not this page's sweep. The button above runs the grid search on the ranges you set.</p>
+            <p className="mb-1 text-xs text-gray-400">Separate endpoints, not this page&apos;s sweep. The button above runs the grid search on the ranges you set.</p>
             <ul className="space-y-1 font-mono text-xs text-gray-300">
               <li>POST /api/v1/intelligence/pareto</li>
               <li>POST /api/v1/intelligence/constrained</li>
