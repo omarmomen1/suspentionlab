@@ -45,3 +45,20 @@ The section padding between the four proof blocks is about 200 px of the 2564. B
 prose that remains is the prose that makes the figures trustworthy: the ApexSim card's assumption
 sentence and the Twin card's design-study note. Those were deliberately kept on the page rather
 than cut to reach a round number.
+
+## Pins, and what moves them
+
+A pin is the sha256 of the file at that head. Content moves a pin; a rebase only moves one when
+the rebase changes content, which it does not when it applies the same diff to the same blob.
+
+#845 was merged with a note that said master had re-certified quarter_car.py after the branch
+forked, and that this was why the pin moved. That was wrong, and it is worth recording because it
+is the kind of wrong that gets inherited: 86a52772 is an ancestor of the branch's base and master's
+copy of the file is the same blob as the base's copy, so master never moved that file under the
+branch at all. The pin moved because of the branch's own withhold-both commit, which changed the
+file's content. The predecessor hash recorded beside the pin has to name the hash of the tree the
+branch was cut from; when a branch's "merge master" commit has one parent it was never a merge, and
+the base it recorded is the point it started from rather than where master had got to.
+
+The 6d5092ce figure that appeared in an earlier sign-off is withdrawn as superseded rather than
+corrected: it is not the hash of any version of that file in the branch's current history.
