@@ -261,7 +261,6 @@ export const STUDIO_WORKFLOW_CHAIN: { href: string; label: string; next?: { href
   { href: "/quarter-car", label: "Quarter-Car", next: { href: "/full-car", label: "Full-Car / ApexSim 2.0" } },
   { href: "/full-car", label: "Full-Car", next: { href: "/apexsim", label: "ApexSim 2.0 Studio" } },
   { href: "/apexsim", label: "ApexSim 2.0", next: { href: "/investigate", label: "Investigation Room" } },
-  { href: "/lap-sim", label: "Lap Sim (v1)", next: { href: "/apexsim", label: "ApexSim 2.0 Studio" } },
   { href: "/investigate", label: "Investigate", next: { href: "/engineering-memory", label: "Memory & PDF" } },
 ];
 

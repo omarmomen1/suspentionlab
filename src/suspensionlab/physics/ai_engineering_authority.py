@@ -43,6 +43,25 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Set
 import numpy as np
 
 
+
+def confidence_for_report(report: Any) -> float:
+    """The confidence a calibration report may claim, given what it says it computed.
+
+    A report whose uncertainty was never computed carries 0.0, and 0.0 has to stay 0.0.
+    Reading it with `or` turned it into the holdout score floored at 0.10, which is the same
+    fabricated confidence the failure branch refuses to invent: the number came back looking
+    computed after the report had said it was not. The fallback is kept for a report that
+    never set the field at all, which is a different thing from a report that says it was not
+    computed.
+    """
+    state = getattr(report, "identifiability_state", None)
+    state_name = getattr(state, "value", None) or str(state)
+    if state_name in ("UNCERTAINTY_UNDETERMINED", "UNIDENTIFIABLE"):
+        return 0.0
+    overall = float(getattr(report, "overall_confidence", 0.0) or 0.0)
+    holdout = float(getattr(report, "holdout_r2", 0.0) or 0.0)
+    return round(float(overall or max(0.10, min(0.98, holdout))), 3)
+
 class CrossTenantViolation(Exception):
     """Raised when an AI prompt or tool attempts cross-tenant data access."""
     pass
@@ -505,7 +524,7 @@ class AIEngineeringToolRegistry:
 
         report = identify_suspension_parameters(telemetry_data, nominal_params=nom)
         fitted = {p.parameter_name: round(p.calibrated_value, 2) for p in report.calibrated_parameters}
-        conf = round(float(report.overall_confidence or max(0.10, min(0.98, report.holdout_r2))), 3)
+        conf = confidence_for_report(report)
 
         calib_id = measured_run_id or f"CALIB-{hashlib.sha256(json.dumps(fitted, sort_keys=True).encode()).hexdigest()[:8]}"
         data = {

@@ -111,8 +111,14 @@ class TestTheVerdictSaysWhatItCouldNotApply:
         assert "f_n_u/f_n_s" in joined, (
             f"the disclosure must say which half did run: {joined}"
         )
-        # The score itself is not changed by this branch: master gives 57 here.
-        assert payload["score"] == 57, payload
+        # 55, not master's 57. The bump profile now spans 1/(2f) instead of a fixed 0.35 s, so this
+        # body's peak travel moves 91.0221 -> 95.2685 mm (+4.7%): a 0.25 s half-sine at the same
+        # amplitude has a peak input velocity of 0.628 m/s against 0.449 m/s. The travel penalty is
+        # the only term that reads it - 0.5 points per mm above 50 mm, 20.511 -> 22.634, +2.12
+        # points - and it is the only term that moved: transmissibility 2.2053, damping ratio
+        # 0.2811 and both natural frequencies are unchanged, because they are frequency-domain and
+        # modal quantities that do not read the bump. Two points, rounded.
+        assert payload["score"] == 55, payload
         assert payload["status"] == "CONFLICT"
 
     async def test_the_verdict_is_unchanged_and_silent_when_params_are_supplied(
@@ -131,10 +137,12 @@ class TestTheVerdictSaysWhatItCouldNotApply:
         assert payload.get("not_evaluated", None) == [], (
             f"a caller who supplied the masses was told something was skipped: {payload}"
         )
-        # Exactly what master returns for this body.
+        # Same body as the test above and the same KPIs; the only difference is that params is
+        # supplied, which adds the 40-point hardware penalty. So the same +2.12 travel points land
+        # on 17 -> 15. Transmissibility, damping ratio and both natural frequencies are unchanged.
         assert payload["status"] == "CONFLICT"
         assert payload["headline"] == "CONFLICT DETECTED: HARDWARE ARCHITECTURE FLAW"
-        assert payload["score"] == 17
+        assert payload["score"] == 15
         assert payload["score_label"] == "Solver/Reality Disagreement"
         assert "m_u/m_s = 0.45" in payload["message"], payload["message"]
 

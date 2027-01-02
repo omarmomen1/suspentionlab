@@ -172,27 +172,19 @@ export default function ApexSimHeader({
           {run && (
             <div
               data-testid="convergence-pill"
-              // seam_excess_ms2 is a real computation (lap_engine.py: max(0, |a_needed| - cap)), but no
-              // configuration the engine ships moves it off zero: on Spa with the GT3 preset the seam
-              // needs 9.23 m/s2 against a cap of 15.70, and raising it would take node spacing under
-              // 9.3 m or a seam gap over 14.8 m/s, while the reference tracks run near 23 m spacing and
-              // the largest seam gap across the eight shipped preset and track combinations is 6.66
-              // m/s. So the tooltip says the check did not evaluate rather than reporting "inside" a
-              // limit nothing tested.
+              // Closure is decided by seam_excess_ms2: how far the start/finish segment asks for
+              // more longitudinal acceleration than the limit the rest of the lap obeys. Zero means
+              // the segment is inside that limit - evaluated and passed - not that the check was
+              // skipped, which is what this pill used to say.
               //
-              // The same pill carries the closure gate: a lap whose start and finish speeds do not
-              // agree is not cyclic, and it reads SEAM NOT CLOSED rather than CONVERGED however the
-              // solver finished. The hover states both facts, and they are separate ones: closure is
-              // measured on this run, the longitudinal check is not evaluated at all.
-              title={`Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}% of entry speed). ${
-                run.seam_closed === false
-                  ? "The lap is not cyclic, so it does not report converged."
-                  : "The lap is cyclic within the closure limit."
-              } ${
-                run.seam_excess_ms2 <= 1e-9
-                  ? "The seam's longitudinal consistency is not evaluated at this node spacing."
-                  : "The start/finish segment is outside the car's longitudinal limit."
-              }`}
+              // The start and end speeds are one segment apart, so they differ by design on a
+              // circuit whose line sits inside an acceleration or braking zone. That difference is a
+              // diagnostic: it is stated in the hover, in the same breath as the excess, so the two
+              // cannot read as the page contradicting itself. The figure beside the words is the one
+              // that decides.
+              title={`Start/finish segment: it asks for ${
+                run.seam_excess_ms2 <= 1e-9 ? "no more than the car's longitudinal limit" : `${run.seam_excess_ms2.toFixed(2)} m/s² more than the car can deliver`
+              }, so the lap is ${run.seam_closed === false ? "not cyclic" : "cyclic"}. The start and end speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)} % of entry speed) because they are one segment apart and the line sits inside an acceleration or braking zone; that gap is reported and does not decide closure.`}
               className={`rounded border px-2.5 py-1.5 text-xs font-mono ${
                 run.solver_converged
                   ? "border-verified/40 bg-verified/10 text-verified"
@@ -204,10 +196,12 @@ export default function ApexSimHeader({
                 : run.solver_converged
                   ? "CONVERGED"
                   : "UNCONVERGED"}{" "}
-              {/* The gap is the number that makes the lap non-cyclic, so it is the number beside
-                  the words. The per-pass delta stays, after it: on a run that never iterated that
-                  delta is zero, and a zero beside a warning reads as nothing to see. */}
-              · gap {run.seam_gap_ms.toFixed(2)} m/s ({run.seam_gap_pct.toFixed(1)}%) ·{" "}
+              {/* The figure beside the words is the one that decides closure: the excess over the
+                  longitudinal limit. The end-speed gap lives in the hover, where it is explained;
+                  beside the word CONVERGED a bare 23 per cent read as the page contradicting
+                  itself. The per-pass delta stays, because a run that never iterated has a zero
+                  there and a zero alone reads as nothing to see. */}
+              · seam excess {run.seam_excess_ms2.toFixed(2)} m/s² ·{" "}
               {run.passes_used}p · seam Δ {run.seam_speed_change_ms.toFixed(4)} m/s/pass
             </div>
           )}

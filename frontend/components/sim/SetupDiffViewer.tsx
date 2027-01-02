@@ -320,7 +320,10 @@ export default function SetupDiffViewer({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-xs">
+        {/* Two labelled run pickers and an arrow. At 390 the fixed-width inputs plus their labels
+            came to about 480 px in a row that could not wrap, so the strip pushed the page sideways.
+            It wraps now, and the arrow only shows where the two sit side by side. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-xs">
           <div className="flex items-center gap-2">
             <span className="text-gray-400">Baseline (A):</span>
             <input
@@ -331,7 +334,7 @@ export default function SetupDiffViewer({
             />
           </div>
 
-          <ArrowRight size={14} className="text-zinc-400" />
+          <ArrowRight size={14} className="hidden text-zinc-400 sm:block" />
 
           <div className="flex items-center gap-2">
             <span className="text-gray-400">Candidate (B):</span>

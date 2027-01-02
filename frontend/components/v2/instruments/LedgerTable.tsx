@@ -37,6 +37,9 @@ export function ledgerDelta(row: Pick<LedgerRow, "value" | "base">): number | nu
 
 /** Dense, unit-labelled ledger: Parameter | Value | Unit | Δ Base | Status | Source. */
 export default function LedgerTable({ rows, caption, pinnedIds = [], onTogglePin }: LedgerTableProps) {
+  // With no baseline selected every delta cell is empty, and a column of "Not available" nine
+  // times reads as nine broken numbers. Say it once, under the table, instead.
+  const hasAnyBase = rows.some((r) => fin(r.base));
   return (
     <div data-testid="ledger-table" className="overflow-x-auto rounded border border-hairline bg-panel">
       <table className="w-full min-w-[560px] text-left text-xs">
@@ -76,7 +79,17 @@ export default function LedgerTable({ rows, caption, pinnedIds = [], onTogglePin
                 </td>
                 <td className="p-2 text-gray-400">{r.unit}</td>
                 <td className="p-2 text-right">
-                  {d === null ? <EmptyState /> : <span className="v2-num">{`${d > 0 ? "+" : ""}${d.toFixed(dp)}`}</span>}
+                  {d === null ? (
+                    hasAnyBase ? (
+                      <EmptyState />
+                    ) : (
+                      // No baseline anywhere in this table: a dash, and the note under the table
+                      // says why once. Twelve "Not available" cells read as twelve broken numbers.
+                      <span className="text-zinc-600" aria-label="no baseline">—</span>
+                    )
+                  ) : (
+                    <span className="v2-num">{`${d > 0 ? "+" : ""}${d.toFixed(dp)}`}</span>
+                  )}
                 </td>
                 <td className="p-2"><StatusPill status={r.status ?? null} label={r.statusLabel} /></td>
                 <td className="p-2 text-zinc-400">{r.source}</td>
@@ -84,6 +97,16 @@ export default function LedgerTable({ rows, caption, pinnedIds = [], onTogglePin
             );
           })}
         </tbody>
+        {!hasAnyBase && rows.length > 0 && (
+          <tfoot>
+            <tr>
+              <td colSpan={onTogglePin ? 7 : 6} className="p-2 text-xs text-zinc-500" data-testid="ledger-no-baseline">
+                No baseline run selected, so the delta column is empty. Compare against a saved run to
+                fill it.
+              </td>
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

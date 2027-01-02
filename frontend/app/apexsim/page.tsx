@@ -8,6 +8,7 @@ import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import { getUserPlanLevel } from "../../lib/planGate";
 import { mapResultToV2 } from "../../lib/v2/status";
 import {
+  apexsimVehiclePayload,
   applySetupOverridesToManifest,
   type OverrideOrigin,
   getApexSimPresets,
@@ -37,6 +38,8 @@ import QuotaNotice from "../../components/apexsim/QuotaNotice";
 import { apexSimQuotaRefusal, apexSimRunActionState } from "../../lib/apexsimQuota";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
 import AeroModelRangeNotice, { aeroModelRangeRows } from "../../components/apexsim/AeroModelRangeNotice";
+import DriveLayoutNotice from "../../components/apexsim/DriveLayoutNotice";
+import { applyDriveToManifest, driveLayoutLabel, type DriveLayout } from "../../lib/driveLayout";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
 import CircuitMapPanel from "../../components/apexsim/CircuitMapPanel";
 import TelemetryStripPanel from "../../components/apexsim/TelemetryStripPanel";
@@ -73,6 +76,10 @@ export default function ApexSimStudioPage() {
   const [presets, setPresets] = useState<PresetsResponse | null>(null);
   const [presetsError, setPresetsError] = useState<unknown>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("preset-gt3-1300kg");
+  // "PRESET" keeps whatever the manifest states; any other value is the engineer telling this
+  // run which axle drives, which the backend records as USER_INPUT.
+  const [driveLayout, setDriveLayout] = useState<DriveLayout | "PRESET">("PRESET");
+  const [driveSplit, setDriveSplit] = useState<string>("");
   const [selectedTrackId, setSelectedTrackId] = useState<string>("ref-spa-francorchamps");
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [overrideSource, setOverrideSource] = useState<string>("studio setup adjustment");
@@ -146,13 +153,20 @@ export default function ApexSimStudioPage() {
 
   const activeManifest = useMemo(() => {
     if (!selectedVehicleEntry) return null;
-    return applySetupOverridesToManifest(
+    const withOverrides = applySetupOverridesToManifest(
       selectedVehicleEntry.manifest,
       overrides,
       overrideSource,
       overrideOrigins
     );
-  }, [selectedVehicleEntry, overrides, overrideSource, overrideOrigins]);
+    if (driveLayout === "PRESET") return withOverrides;
+    const parsed = Number(driveSplit);
+    return applyDriveToManifest(
+      withOverrides,
+      driveLayout,
+      driveSplit.trim() !== "" && Number.isFinite(parsed) ? parsed : null
+    );
+  }, [selectedVehicleEntry, overrides, overrideSource, overrideOrigins, driveLayout, driveSplit]);
 
   const selectedTrack = useMemo(() => {
     if (!presets) return null;
@@ -161,11 +175,10 @@ export default function ApexSimStudioPage() {
     return presets.tracks[0] ?? null;
   }, [presets, selectedTrackId]);
 
-  const vehiclePayload = useMemo(() => {
-    if (!activeManifest) return { preset_id: selectedVehicleId };
-    if (Object.keys(overrides).length === 0) return { preset_id: selectedVehicleId };
-    return { manifest: activeManifest };
-  }, [activeManifest, overrides, selectedVehicleId]);
+  const vehiclePayload = useMemo(
+    () => apexsimVehiclePayload(activeManifest, overrides, driveLayout !== "PRESET", selectedVehicleId),
+    [activeManifest, overrides, selectedVehicleId, driveLayout]
+  );
 
   const tirePayload = useMemo((): TireIn | undefined => {
     if (!activeCustomTir) return undefined;
@@ -175,6 +188,8 @@ export default function ApexSimStudioPage() {
   const handleSelectVehicle = (id: string) => {
     setSelectedVehicleId(id);
     setOverrides({});
+    setDriveLayout("PRESET");
+    setDriveSplit("");
     setSimResult(null);
     setCompareResult(null);
     setSensitivityResult(null);
@@ -629,6 +644,12 @@ export default function ApexSimStudioPage() {
                 <dt className="text-gray-400">Setup overrides</dt>
                 <dd className="font-mono text-gray-100">{Object.keys(overrides).length}</dd>
               </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Drive layout</dt>
+                <dd className="truncate font-mono text-gray-100">
+                  {driveLayoutLabel(activeManifest?.drive) ?? "Not stated"}
+                </dd>
+              </div>
               {aeroModelRangeRows(simResult?.aero_model_range).map((row) => (
                 <div key={row.label} className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">{row.label}</dt>
@@ -637,6 +658,7 @@ export default function ApexSimStudioPage() {
               ))}
             </dl>
           </StudioCard>
+          <DriveLayoutNotice basis={simResult?.drive ?? null} />
         </>
       }
       numbersColumn={{
@@ -654,6 +676,13 @@ export default function ApexSimStudioPage() {
               tirLoading={tirLoading}
               simLoading={simLoading}
               canRunSolver={canRunSolver}
+              driveLayout={driveLayout}
+              driveSplit={driveSplit}
+              onChangeDriveLayout={(next) => {
+                setDriveLayout(next);
+                setSimResult(null);
+              }}
+              onChangeDriveSplit={setDriveSplit}
               onSelectVehicle={handleSelectVehicle}
               onSelectTrack={handleSelectTrack}
               onChangeOverride={(k, v) => {

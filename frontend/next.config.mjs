@@ -3,10 +3,17 @@ const nextConfig = {
   async redirects() {
     return [
       {
-        // The page lives at /lap-sim; /lapsim was a 404 with nothing in the app
-        // linking to it. Keep the short spelling working.
+        // The v1 lap sim came out of the UI on the owner's instruction ("remove it from
+        // anywhere from the ui"). The page, the engine and the API stay, and old links keep
+        // working by landing on ApexSim 2.0, which is the lap engine that ships. Both
+        // spellings, because /lapsim used to redirect to the page.
         source: "/lapsim",
-        destination: "/lap-sim",
+        destination: "/apexsim",
+        permanent: false,
+      },
+      {
+        source: "/lap-sim",
+        destination: "/apexsim",
         permanent: false,
       },
       {
