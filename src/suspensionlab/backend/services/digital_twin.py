@@ -8,6 +8,10 @@ Digital Setup Twin service (Issues 40 & 41).
               Diagnose / Simulate / Optimize → SETUP RECOMMENDATION
 
 Parameter identification (sprung ride mode):
+    0. Refusal gate: a ride frequency is reported only when the record has a
+       ride-band peak (prominence) and the ride band carries enough of the
+       record's variance to support one (share). Otherwise the call returns a
+       refusal with the numbers it was judged on, and no parameter moves.
     1. Welch PSD of the measured vertical acceleration channel
     2. Dominant peak in the 0.5–5 Hz ride band → measured sprung frequency f_s
     3. Half-power bandwidth around that peak → measured damping ratio ζ
@@ -44,10 +48,146 @@ logger = logging.getLogger(__name__)
 RIDE_BAND_HZ = (0.5, 5.0)
 MIN_SAMPLES = 200
 
+# ── Refusal gate ─────────────────────────────────────────────────────────────
+# The estimator below will fit a ride frequency to any spectrum, including one
+# with no peak in it: a lap on a smooth track has no ride-mode bump, and the
+# argmax of its ride band is whatever noise or kerb content is largest that
+# day. These numbers are the gate that stands in front of it. A ride frequency
+# is reported only when the record contains a ride-band peak AND the ride band
+# carries enough of the record's variance to support one.
+#
+# They are set from two measured populations, not from the case that failed:
+#
+#   synthetic quarter car, known resonance, 12 runs (ISO A-E road, 25 m/s,
+#     30 and 60 s, three spring rates):
+#       peak prominence 1.19-7.75, ride-band share 0.32-0.54
+#   real VW Golf GTI, 11 laps at Thunderhill West, 200 Hz, no ride-band peak:
+#       peak prominence 0.54-1.10, ride-band share 0.021-0.029
+#
+# Each threshold is the geometric midpoint of the two populations' nearest
+# members, so the margin is the same ratio on either side. The full table, the
+# cases that overlap, and what the gate therefore does not fix are in
+# docs/twin_refusal_gate.md.
+PEAK_PROMINENCE_FLOOR = 1.14   # 4% above the real maximum, 4% below the synthetic minimum
+MIN_PEAK_BASE_HZ = 0.40        # a peak needs a valley at least this far away on each side
+MIN_RIDE_BAND_SHARE = 0.14     # 2.3x above the real maximum, 2.3x below the synthetic minimum
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Parameter identification
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _ride_peak_gate(
+    bf: np.ndarray,
+    bp: np.ndarray,
+    bp_s: np.ndarray,
+    psd: np.ndarray,
+    peak_idx: int,
+) -> dict[str, Any]:
+    """Decide whether the candidate peak is one the estimator may report.
+
+    The candidate is the largest smoothed value in the ride band, i.e. the peak
+    the estimator is about to fit. Three questions, all from the same spectrum:
+
+    1. Is it a peak? The candidate must be a local maximum with a valley at
+       least MIN_PEAK_BASE_HZ away on each side. The largest value in the band
+       is not a peak when it sits on the band edge: that is the leakage skirt
+       of content outside the band, and it has no valley on the inside.
+    2. Does it stand above the floor? Prominence is the height of the peak
+       above the higher of its two valleys, over the median of the band
+       excluding +-0.6 Hz around it. A peak that only clears the floor by the
+       amount the noise wobbles is not a peak.
+    3. Does the ride band carry the record? Share is the fraction of the
+       record's acceleration variance that falls inside 0.5-5 Hz. A lap's
+       vertical acceleration is dominated by cornering, braking and kerb
+       content outside the band; a record whose ride band holds a few percent
+       of the variance has no ride mode in it to identify, however peaked its
+       largest in-band value looks.
+
+    Returns the measured numbers whatever the verdict, so a refusal can state
+    the quantity it was judged on instead of just saying no.
+    """
+    from scipy.signal import peak_prominences
+
+    df_bin = float(bf[1] - bf[0]) if len(bf) > 1 else 1.0
+    height = float(bp_s[peak_idx])
+    excl = np.abs(bf - bf[peak_idx]) > 0.6
+    floor = float(np.median(bp_s[excl])) if np.any(excl) else float(np.median(bp_s))
+    interior = bool(
+        0 < peak_idx < len(bp_s) - 1
+        and bp_s[peak_idx] > bp_s[peak_idx - 1]
+        and bp_s[peak_idx] > bp_s[peak_idx + 1]
+    )
+    if interior:
+        proms, left, right = peak_prominences(bp_s, [peak_idx])
+        prominence = float(proms[0]) / max(floor, 1e-30)
+        base_left_hz = (peak_idx - int(left[0])) * df_bin
+        base_right_hz = (int(right[0]) - peak_idx) * df_bin
+    else:
+        # Not a local maximum at all: there is no valley on the band-edge side,
+        # so the candidate has no prominence and no base to measure it against.
+        prominence = 0.0
+        base_left_hz = base_right_hz = 0.0
+    band_share = float(np.sum(bp) / max(np.sum(psd), 1e-30))
+
+    verdict: dict[str, Any] = {
+        "passed": True,
+        "code": None,
+        "reason": None,
+        "f_peak_hz": round(float(bf[peak_idx]), 3),
+        "prominence": round(prominence, 3),
+        "prominence_floor": PEAK_PROMINENCE_FLOOR,
+        "base_left_hz": round(base_left_hz, 3),
+        "base_right_hz": round(base_right_hz, 3),
+        "min_base_hz": MIN_PEAK_BASE_HZ,
+        "band_share": round(band_share, 4),
+        "min_band_share": MIN_RIDE_BAND_SHARE,
+        "band_peak_height": height,
+    }
+
+    if not interior or base_left_hz < MIN_PEAK_BASE_HZ or base_right_hz < MIN_PEAK_BASE_HZ:
+        verdict.update(
+            passed=False,
+            code="no_ride_band_peak",
+            reason=(
+                f"No ride-band peak: the largest value between {RIDE_BAND_HZ[0]:g} and "
+                f"{RIDE_BAND_HZ[1]:g} Hz ({bf[peak_idx]:.2f} Hz) is not a peak inside the band "
+                f"(valleys {base_left_hz:.2f} Hz and {base_right_hz:.2f} Hz away; a peak needs "
+                f"{MIN_PEAK_BASE_HZ:.2f} Hz on each side). This record has no ride-band "
+                f"resonance to identify."
+            ),
+        )
+        return verdict
+
+    if prominence < PEAK_PROMINENCE_FLOOR:
+        verdict.update(
+            passed=False,
+            code="no_ride_band_peak",
+            reason=(
+                f"No ride-band peak: the peak at {bf[peak_idx]:.2f} Hz stands "
+                f"{prominence:.2f}x above the surrounding floor, and a peak needs "
+                f"{PEAK_PROMINENCE_FLOOR:.2f}x. A ride frequency cannot be separated from "
+                f"this record's noise."
+            ),
+        )
+        return verdict
+
+    if band_share < MIN_RIDE_BAND_SHARE:
+        verdict.update(
+            passed=False,
+            code="ride_band_not_excited",
+            reason=(
+                f"Ride band not excited: {RIDE_BAND_HZ[0]:g}-{RIDE_BAND_HZ[1]:g} Hz carries "
+                f"{band_share:.1%} of this record's vertical-acceleration variance, and a ride "
+                f"frequency needs at least {MIN_RIDE_BAND_SHARE:.0%}. The record is dominated "
+                f"by motion outside the ride band; a cleat, kerb or rough-surface run is what "
+                f"identifies a ride frequency."
+            ),
+        )
+        return verdict
+
+    return verdict
+
 
 def identify_from_vertical_accel(
     time_s: list[float],
@@ -138,6 +278,30 @@ def identify_from_vertical_accel(
     # Peak prominence vs smoothed band median → confidence component
     prominence = float(bp_s[peak_idx] / max(np.median(bp_s), 1e-12))
 
+    # ── Refusal gate ───────────────────────────────────────────────────────
+    # Everything below this line fits a ride frequency to whatever peak it was
+    # handed. The gate decides first whether there is a peak to fit. A refusal
+    # is an answer, not an error: it carries the numbers it was judged on.
+    gate = _ride_peak_gate(bf, bp, bp_s, psd, peak_idx)
+    if not gate["passed"]:
+        return {
+            "method": "welch-psd + SDOF acceleration-FRF least-squares fit",
+            "identifiability_state": "REFUSED",
+            "reason": gate["reason"],
+            "gate": gate,
+            "f_n_hz": None,
+            "f_peak_hz": round(f_peak, 4),
+            "zeta": None,
+            "fit_converged": False,
+            "peak_prominence": round(prominence, 1),
+            "band_share": gate["band_share"],
+            "identified_params": {},
+            "deltas": {},
+            "confidence": 0.0,
+            "n_samples": int(n),
+            "sample_rate_hz": round(fs, 2),
+        }
+
     # ── SDOF acceleration-FRF fit → (f_n, ζ) ───────────────────────────────
     # vert_g is an ACCELERATION channel. With approximately white road input,
     # PSD_out(ω) = G·|H_acc(ω; f_n, ζ)|² where
@@ -203,11 +367,15 @@ def identify_from_vertical_accel(
 
     return {
         "method": "welch-psd + SDOF acceleration-FRF least-squares fit",
+        "identifiability_state": "IDENTIFIED",
+        "reason": None,
+        "gate": gate,
         "f_n_hz": round(f_n, 4),
         "f_peak_hz": round(f_peak, 4),
         "zeta": round(zeta, 4) if zeta is not None else None,
         "fit_converged": fit_ok,
         "peak_prominence": round(prominence, 1),
+        "band_share": gate["band_share"],
         "identified_params": identified,
         "deltas": deltas,
         "confidence": confidence,
@@ -300,6 +468,23 @@ async def calibrate_twin(db: AsyncSession, twin: VehicleTwin,
     current = twin.calibrated_params or twin.base_params
     report = identify_from_telemetry_csv(telemetry_csv, current)
 
+    if report.get("identifiability_state") == "REFUSED":
+        # A refusal is the correct answer for a record that cannot support a ride
+        # frequency, so it is returned as a result rather than raised as a
+        # failure. Nothing is written: the twin keeps the parameters it had, no
+        # learning observation is appended, and the car does not move.
+        logger.info("Twin %s refused telemetry: %s",
+                    f"{twin.car_ref}/{twin.setup_ref}", report.get("reason"))
+        return {
+            "twin": f"{twin.car_ref}/{twin.setup_ref}",
+            "calibration_count": twin.calibration_count,
+            "identified": False,
+            "identification": report,
+            "calibrated_params": dict(current),
+            "changed_from": dict(current),
+            "message": report.get("reason"),
+        }
+
     before_state = dict(current)
     calibrated = {**current, **report["identified_params"]}
 
@@ -323,6 +508,7 @@ async def calibrate_twin(db: AsyncSession, twin: VehicleTwin,
     result = {
         "twin": f"{twin.car_ref}/{twin.setup_ref}",
         "calibration_count": twin.calibration_count,
+        "identified": True,
         "identification": report,
         "calibrated_params": calibrated,
         "changed_from": before_state,
