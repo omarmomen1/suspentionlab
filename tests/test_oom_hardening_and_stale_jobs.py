@@ -324,7 +324,24 @@ def test_the_refusal_says_where_the_ceiling_came_from(tmp_path, monkeypatch):
     assert "512 MB in total" in exc.value.detail
     assert "read from the container's cgroup limit" in exc.value.detail
     assert "416 MB resident" in exc.value.detail
+    # The baseline is not part of the arithmetic when the ceiling was read, and printing it
+    # beside a resident figure read in the same breath implies a growth comparison the code
+    # never made. It belongs in the message only where it is used: an assumed ceiling.
+    assert "baseline" not in exc.value.detail
+
+
+def test_the_refusal_names_the_baseline_only_when_it_is_used(tmp_path, monkeypatch):
+    """An assumed ceiling is measured against growth since the baseline, so it is named."""
+    monkeypatch.setattr(memory_budget, "CGROUP_LIMIT_FILES", (str(tmp_path / "absent"),))
+    monkeypatch.delenv("SL_INSTANCE_MEMORY_MB", raising=False)
+    monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: 700.0)
+    monkeypatch.setattr(memory_budget, "_baseline_rss_mb", 120.0)
+
+    with pytest.raises(HTTPException) as exc:
+        memory_budget.require_compute_mb(0.55, what="the sweep grid", reduce_hint="grid_res")
+
     assert "120 MB baseline" in exc.value.detail
+    assert "assumed" in exc.value.detail
 
 
 def test_a_ci_ceiling_admits_the_suite_that_grew_past_512(tmp_path, monkeypatch):

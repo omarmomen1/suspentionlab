@@ -517,9 +517,20 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Liveness probe: confirms the process is alive and accepting connections."""
+    """Liveness probe: confirms the process is alive and accepting connections.
+
+    Also publishes the compute budget the guard is working from, so whether this
+    instance can hold a given request is answerable from outside instead of from a
+    refusal. Ceiling, its source, resident, free and the reserve, and nothing else.
+    """
+    from suspensionlab.backend.core.memory_budget import memory_snapshot
     from suspensionlab.backend.services.build_identity import build_identity
-    return {"status": "alive", "timestamp": time.time(), "build": build_identity()}
+    return {
+        "status": "alive",
+        "timestamp": time.time(),
+        "build": build_identity(),
+        "memory": memory_snapshot(),
+    }
 
 @app.get("/health/physics")
 async def physics_health_check():

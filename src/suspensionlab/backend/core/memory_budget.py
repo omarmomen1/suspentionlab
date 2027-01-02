@@ -191,6 +191,23 @@ def available_compute_mb(reserve_mb: float = RESERVE_MB) -> float:
     return max(0.0, total - used - reserve_mb)
 
 
+def memory_snapshot() -> dict:
+    """What the guard sees right now: ceiling, where it came from, resident and free.
+
+    Published by /health so "can this instance do X" is a curl rather than an
+    argument. Four numbers and their provenance, nothing else.
+    """
+    total, source = memory_limit()
+    free = available_compute_mb()
+    return {
+        "ceiling_mb": None if total == NO_LIMIT else round(total, 1),
+        "limit_source": source,
+        "resident_mb": round(current_rss_mb(), 1),
+        "free_mb": None if free == NO_LIMIT else round(free, 1),
+        "reserve_mb": RESERVE_MB,
+    }
+
+
 def require_compute_mb(needed_mb: float, *, what: str, reduce_hint: str) -> None:
     """Refuse a request that would not fit, instead of letting it kill the process.
 
@@ -218,13 +235,20 @@ def require_compute_mb(needed_mb: float, *, what: str, reduce_hint: str) -> None
         )
     if needed_mb <= available:
         return
+    # The baseline is only part of the arithmetic when the ceiling was assumed: it is what
+    # "growth since this process started asking" is measured against. When the ceiling is read
+    # from the container it plays no part, and printing it beside a resident figure that equals
+    # it (both are read in the same breath) tells the reader "no growth since boot", which the
+    # code never claimed. State only what was measured.
+    measured = f"{current_rss_mb():.0f} MB resident"
+    if source == LIMIT_ASSUMED:
+        measured += f" against a {baseline_rss_mb():.0f} MB baseline"
     raise HTTPException(
         status_code=413,
         detail=(
             f"This request would need about {needed_mb:.0f} MB of working memory, but the API "
-            f"instance has {total:.0f} MB in total ({source}), {current_rss_mb():.0f} MB resident "
-            f"against a {baseline_rss_mb():.0f} MB baseline, and about {available:.0f} MB free "
-            f"({RESERVE_MB:.0f} MB is always kept back). Nothing was run. "
+            f"instance has {total:.0f} MB in total ({source}), {measured}, and about "
+            f"{available:.0f} MB free ({RESERVE_MB:.0f} MB is always kept back). Nothing was run. "
             f"Reduce {what}: {reduce_hint}."
         ),
     )
