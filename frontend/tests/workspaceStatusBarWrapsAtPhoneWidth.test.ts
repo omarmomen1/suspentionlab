@@ -34,3 +34,19 @@ describe("the workspace status bar fits a phone", () => {
     expect(bar).not.toContain("overflow-x-auto");
   });
 });
+
+/**
+ * The setup-sensitivity comparison strip: two labelled run pickers with fixed-width inputs and an
+ * arrow, about 480 px of content in a row that could not wrap. At 390 it pushed the page sideways.
+ */
+describe("the setup comparison strip fits a phone", () => {
+  it("wraps its two pickers instead of running past the viewport", () => {
+    const viewer = read("components/sim/SetupDiffViewer.tsx");
+    expect(viewer).toContain("flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-xs");
+  });
+
+  it("hides the right-pointing arrow when the two pickers are stacked", () => {
+    const viewer = read("components/sim/SetupDiffViewer.tsx");
+    expect(viewer).toContain('className="hidden text-zinc-400 sm:block"');
+  });
+});
