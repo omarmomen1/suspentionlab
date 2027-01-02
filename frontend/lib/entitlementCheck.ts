@@ -173,3 +173,29 @@ export function reAuthSuccessTarget(pathname: string, search: string): string | 
 export function mayApplyProfile(signingOut: boolean): boolean {
   return !signingOut;
 }
+
+/**
+ * What a page should do about the visitor's session once the check has settled.
+ *
+ * "wait" and "signed-out" are different answers, and treating them the same is what sent a
+ * signed-in visitor back to the sign-in page: on a free instance the first request after a spin-up
+ * takes 30 to 45 s, /auth/me ran out of its own timeout, the check reported "unanswered", and the
+ * page saw "no user" and redirected. A check that did not come back is not a refusal - the visitor
+ * may well be signed in - so the page waits and offers a retry instead.
+ */
+export type SessionGateAction = "wait" | "signed-out" | "proceed";
+
+export function sessionGateAction(input: {
+  authLoading: boolean;
+  hasUser: boolean;
+  entitlement: "loading" | "ready" | "failed" | null | undefined;
+}): SessionGateAction {
+  if (input.authLoading) return "wait";
+  if (input.hasUser) return "proceed";
+  // "failed" is a check that did not come back; "loading" is one still running, including the
+  // retry the waking panel offers. Neither is the server saying this visitor has no session.
+  if (input.entitlement === "failed" || input.entitlement === "loading") return "wait";
+  if (input.entitlement === "ready") return "signed-out";
+  // No entitlement state at all: nothing has answered yet, so nothing may be concluded.
+  return "wait";
+}
