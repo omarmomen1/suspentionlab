@@ -82,17 +82,33 @@ async def initialise_schema() -> None:
                 await conn.execute(_sql(statement))
 
 
+#: Boot clock. A free instance starts from zero on every spin-up, and uvicorn binds its
+#: port only after this lifespan finishes, so the phases below are the whole of what a
+#: cold visitor waits for once Render has started the container. One BOOT_TIMING line
+#: per boot names the phase that cost the seconds, so a slow cold start is measured
+#: rather than inferred.
+_BOOT_T0 = time.monotonic()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    boot_marks: list = []
+
+    def _mark(name: str) -> None:
+        boot_marks.append([name, round(time.monotonic() - _BOOT_T0, 3)])
+
     # SECURITY GATE: refuse to boot in PROD or TRIAL with missing/weak cryptographic secrets.
     from suspensionlab.backend.config import validate_prod_secrets
     validate_prod_secrets()
+    _mark("secrets")
 
     # Database migrations are now handled by Alembic in deployment pipelines (Phase 2 Architecture)
     from suspensionlab.backend.observability import validate_alerting_configuration
     import logging
     alert_status = validate_alerting_configuration()
+    _mark("alerting")
     await init_async_redis()
+    _mark("redis")
 
     if _env_raw is None:
         import logging as _logging
@@ -123,6 +139,8 @@ async def lifespan(app: FastAPI):
             raise
 
     # Every instance runs a bounded fixed-input native check after initialization.
+    _mark("schema")
+
     # Observe by default. Fail-closed startup is a deliberate operator choice.
     from suspensionlab.backend.services.physics_deploy_check import bounded_check, require_if_enabled
     import asyncio
@@ -132,6 +150,7 @@ async def lifespan(app: FastAPI):
         "PHYSICS_DEPLOY_CHECK %s", json.dumps(app.state.physics_deploy_report, allow_nan=False),
     )
     require_if_enabled(app.state.physics_deploy_report)
+    _mark("physics_check")
 
     # Warm the trial evaluation seed off the request path. Every trial is seeded
     # from the same fixed dataset, so the two KPI solves behind
@@ -146,6 +165,12 @@ async def lifespan(app: FastAPI):
             logging.getLogger(__name__).warning("Trial evaluation seed warm-up failed: %s", exc)
 
     app.state.trial_seed_warm_task = asyncio.create_task(_warm_trial_seed())
+
+    # The one line that answers "why was the cold start slow" on the next boot.
+    logging.getLogger(__name__).warning(
+        "BOOT_TIMING %s",
+        json.dumps({"phases": boot_marks, "total": round(time.monotonic() - _BOOT_T0, 3)}),
+    )
 
     yield
 
