@@ -67,6 +67,21 @@ const TABS: Array<{ id: CenterTab; label: string; proBadge?: boolean }> = [
   { id: "telemetry", label: "Telemetry Diagnosis", proBadge: true },
 ];
 
+/**
+ * The verdict rail's words for the current run.
+ *
+ * Exported so the property "a run whose solver did not converge never reads as verified" can be
+ * pinned against this page rather than against a copy of its logic.
+ */
+export function verdictLabelFor(
+  simLoading: boolean,
+  run: { solver_converged: boolean } | null,
+): string {
+  if (simLoading) return "Running";
+  if (!run) return "Not run";
+  return run.solver_converged ? "Converged" : "Failed";
+}
+
 export default function ApexSimStudioPage() {
   const { user } = useAuth();
   const planLevel = getUserPlanLevel(user);
@@ -378,13 +393,7 @@ export default function ApexSimStudioPage() {
   const verdictStatus = simLoading ? "RUNNING" : run ? mapResultToV2(run) : "NOT_RUN";
   // The same words the verdict rail has always used, so the cockpit cannot say "Not run"
   // over a solved lap: the pill colour comes from the state, the words from the run.
-  const verdictLabel = simLoading
-    ? "Running"
-    : run
-      ? run.solver_converged
-        ? "Converged"
-        : "Failed"
-      : "Not run";
+  const verdictLabel = verdictLabelFor(simLoading, run);
 
   // Layer state for this page: compact / full data and the pinned panels and numbers.
   const layers = useStudioLayers("apexsim");
