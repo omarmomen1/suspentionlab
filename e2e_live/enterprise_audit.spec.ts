@@ -173,29 +173,13 @@ test.describe('SuspensionLab PRO - Exhaustive Enterprise Audit & Engineering Jou
     await page.screenshot({ path: path.join(screenshotsDir, '07_handling.png') });
     console.log('✓ /handling verified without h_cg crash');
 
-    // ── 8. LAP SIMULATOR (/lap-sim) ─────────────────────────────────────────
-    console.log('\n--- 8. AUDITING /lap-sim (Quasi-Steady Lap Sim & GGV) ---');
-    await page.goto('/lap-sim');
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(1500);
-
-    // Verify Sidebar width
-    const aside = page.locator('aside[aria-label="Simulation Configuration"]');
-    await expect(aside).toBeVisible();
-    const box = await aside.boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(300);
-
-    // Run Lap Simulation
-    const lapSimRunBtn = page.locator('#lap-sim-run-btn');
-    await expect(lapSimRunBtn).toBeVisible();
-    await lapSimRunBtn.click();
-
-    // Verify Lap Time result
-    const lapTimeCard = page.locator('span:has-text("Lap Time")');
-    await expect(lapTimeCard).toBeVisible({ timeout: 30000 });
-
-    await page.screenshot({ path: path.join(screenshotsDir, '08_lap_sim.png') });
-    console.log('✓ /lap-sim verified');
+    // ── 8. LAP SIMULATOR: REMOVED FROM THE UI ───────────────────────────────
+    // The v1 lap sim page came out of the UI on the owner's instruction, and /lap-sim now redirects
+    // to /apexsim, so this section tested a surface no visitor can reach. It is dropped rather than
+    // pointed at the new URL: every selector below was lap-sim specific (#lap-sim-run-btn, the
+    // "Simulation Configuration" aside, the Lap Time card) and none of them exist on ApexSim, which
+    // has its own coverage in tests/apexsim and frontend/tests.
+    console.log('\n--- 8. /lap-sim removed from the UI, section dropped ---');
 
     // ── 9. MULTI-SETUP COMPARE (/compare) ───────────────────────────────────
     console.log('\n--- 9. AUDITING /compare (Multi-Setup Delta & Overlays) ---');
