@@ -156,26 +156,11 @@ export default function FlagshipTwin() {
 
         <p className="mt-2 text-xs leading-relaxed text-gray-500">
           Every figure on that screen comes from the design study, not from a customer&apos;s lap,
-          because Twin has not been built. It is here to show the shape of the output, not to
-          promise a result.
+          because Twin has not been built. The three steps it will run — one logged lap in, fit then
+          hold out, and refuse what one lap cannot identify — are the shape of the output, not a
+          promise of a result.
         </p>
 
-        {/* How it works */}
-        <ol className="mt-4 space-y-2">
-          {[
-            ["One logged lap in", "Steering, throttle, brake, yaw rate and speed from the customer's own data logger. No model of ours is assumed to be right."],
-            ["Fit, then hold out", "Fit on one lap and predict a second one blind. The miss on the second lap is the number that goes on screen, not the fit."],
-            ["Refuse what one lap cannot identify", "If a parameter is not separable from the others, Twin says which one and why, and the what-ifs that depend on it go dark instead of guessing."],
-          ].map(([title, body], i) => (
-            <li key={title} className="flex gap-3 border-t border-hairline pt-2 first:border-t-0 first:pt-0">
-              <span className="v2-num text-xs font-bold text-signal">{String(i + 1).padStart(2, "0")}</span>
-              <div>
-                <p className="text-xs font-semibold text-white">{title}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-gray-400">{body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
       </div>
 
       <footer className="border-t border-hairline p-5">
