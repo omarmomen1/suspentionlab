@@ -10,11 +10,13 @@ They are wrapped in `bounded_run` now, the same way the guarded routes were in
 #396. These tests prove the loop stays free, with the solver replaced by a fixed
 sleep so the number measures blocking rather than solver speed.
 
-Two of these handlers (`/experiments/compare` and `/experiments/batch-optimize`)
-still wrap their whole body in `except Exception` and turn an HTTPException from
-the service into a 500. That swallow is pre-existing, it behaves identically
-before and after the wrap, and it is #393's class of defect rather than this
-one's, so it is named here and not changed. The routes that do re-raise a
+One of these handlers (`/experiments/compare`) still wraps its whole body in
+`except Exception` and turns an HTTPException from the service into a 500. That
+swallow is pre-existing, it behaves identically before and after the wrap, and it
+is #393's class of defect rather than this one's, so it is named here and not
+changed. `/experiments/batch-optimize` no longer solves inline at all: it starts a
+job and answers 202, so there is no body left to swallow (see
+tests/test_batch_optimize_is_a_job.py). The routes that do re-raise a
 refusal are covered: `test_a_refusal_through_a_wrapped_route_keeps_its_status`
 proves one crosses the pool with its own status and its own sentence.
 """

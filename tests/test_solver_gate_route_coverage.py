@@ -175,8 +175,10 @@ SOLVER_ROUTE_MANIFEST: dict[str, dict[str, str]] = {
         "submit_optimization": "charges the trial counter only (assert_can_run_job); no monthly gate and no monthly debit",
         "sweep_setup": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
     },
+    # batch_optimize is not here any more: the sweep is a job now, so the handler no longer
+    # reaches a solver and the scan does not classify it. The compute moved to the worker,
+    # where the bounded pool records solver outcomes (tests/test_batch_optimize_is_a_job.py).
     "UNGATED_V1_DEFERRED": {
-        "batch_optimize": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "compare_setups": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "execute_simulation_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "get_channel_detail_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",

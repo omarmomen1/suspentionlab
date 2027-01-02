@@ -1,4 +1,10 @@
 import { apiJson } from "./api";
+import type { DriveSpecIn } from "./driveLayout";
+
+// DriveBasis is declared in this file, below; re-exporting it from ./driveLayout was a
+// duplicate that TypeScript refuses (the module has no such export) and would have failed
+// the build. Only the two types that live in that module are re-exported.
+export type { DriveLayout, DriveSpecIn } from "./driveLayout";
 
 export type ProvenanceTag =
   | "MEASURED"
@@ -24,6 +30,23 @@ export interface VehicleTruthManifest {
   tire_rear_id: string;
   references: Record<string, string>;
   quantities: Record<string, QuantityIn>;
+  /**
+   * Which axle drives. Absent on a manifest that states none, in which case the backend applies
+   * its historical rear-drive traction limit and reports that it did (see lib/driveLayout.ts).
+   */
+  drive?: DriveSpecIn | null;
+}
+
+/** What a run says its drive layout changes, and what it must not change. */
+export interface DriveBasis {
+  layout: "FWD" | "RWD" | "AWD" | "NOT_STATED";
+  provenance: string | null;
+  source_ref: string | null;
+  torque_split_front: number | null;
+  traction_allocation: string;
+  changes: string;
+  does_not_change: string;
+  not_modelled: string;
 }
 
 export interface ManifestValidation {
@@ -276,6 +299,8 @@ export interface SimulateRequest {
 export interface SimulateResponse {
   run: LapRunContract;
   aero_model_range?: AeroModelRange;
+  /** Absent on responses from a backend older than the drive-layout change. */
+  drive?: DriveBasis;
   truth_manifest: {
     vehicle: VehicleTruthManifest;
     validation: ManifestValidation;
@@ -512,6 +537,26 @@ export type OverrideOrigin = "user" | "workspace";
  * previous version stamped every override USER_INPUT, so loading the built-in
  * workspace made placeholder numbers read as the user's own measurements.
  */
+/**
+ * What the simulate call sends for the vehicle.
+ *
+ * A run that changes nothing can name the preset, which keeps the request small and lets the
+ * backend read its own manifest. A run that changes anything - a numeric override, or a drive
+ * layout the engineer typed - must send the whole manifest, because the preset no longer describes
+ * the car being solved. Sending `preset_id` while a drive layout was chosen would silently run the
+ * preset's layout instead of the chosen one.
+ */
+export function apexsimVehiclePayload(
+  manifest: VehicleTruthManifest | null,
+  overrides: Record<string, number>,
+  driveChosen: boolean,
+  presetId: string,
+): { preset_id: string } | { manifest: VehicleTruthManifest } {
+  if (!manifest) return { preset_id: presetId };
+  if (Object.keys(overrides).length === 0 && !driveChosen) return { preset_id: presetId };
+  return { manifest };
+}
+
 export function applySetupOverridesToManifest(
   base: VehicleTruthManifest,
   overrides: Record<string, number>,

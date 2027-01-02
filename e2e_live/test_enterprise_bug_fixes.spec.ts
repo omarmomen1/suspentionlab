@@ -79,27 +79,9 @@ test.describe('SuspensionLab PRO - Enterprise Bug Fixes Verification', () => {
     await expect(errorHud).not.toBeVisible();
     console.log('[E2E] Handling solver completed without h_cg crash!');
 
-    // 4. Check Lap Simulator
-    console.log('[E2E] Navigating to /lap-sim...');
-    await page.goto('/lap-sim');
-    await page.waitForLoadState('networkidle');
-
-    // Verify sidebar width is generous (>= 300px)
-    const aside = page.locator('aside[aria-label="Simulation Configuration"]');
-    await expect(aside).toBeVisible({ timeout: 10000 });
-    const asideBox = await aside.boundingBox();
-    console.log(`[E2E] Aside width: ${asideBox?.width}px`);
-    expect(asideBox?.width).toBeGreaterThanOrEqual(300);
-
-    // Click Run Simulation
-    const lapSimRunBtn = page.locator('#lap-sim-run-btn');
-    await expect(lapSimRunBtn).toBeVisible();
-    await lapSimRunBtn.click();
-
-    // Wait for lap simulation result
-    const lapTimeCard = page.locator('span:has-text("Lap Time")');
-    await expect(lapTimeCard).toBeVisible({ timeout: 25000 });
-    console.log('[E2E] Lap Simulation completed successfully without 404!');
+    // 4. Lap Simulator: removed from the UI, so there is nothing here to check. The page and the
+    // API stay; /lap-sim redirects to /apexsim.
+    console.log('[E2E] /lap-sim removed from the UI, check dropped');
 
     // 5. Assert NO doubled /api/v1/api/v1 in any captured requests
     const doubledUrls = apiRequests.filter(u => u.includes('/api/v1/api/v1') || u.includes('/api/api/'));

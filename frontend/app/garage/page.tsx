@@ -5,6 +5,7 @@ import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell"
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../lib/api";
@@ -146,16 +147,60 @@ export default function GarageDashboard() {
   const selected = filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? null;
   const latest = profiles.length ? profiles.reduce((a, b) => (new Date(b.updated_at) > new Date(a.updated_at) ? b : a)) : null;
   const typeKeys = Object.keys(typeCounts).filter((k) => k !== "ALL");
-  const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  /**
+   * A saved setup with no timestamp was rendering as "1 Jan 1970": an epoch zero is a missing
+   * value, not a date, and printing one makes the page look broken. Anything unparseable or
+   * before this product existed returns null, and the caller omits the cell instead.
+   */
+  const fmtDate = (iso: string): string | null => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2020) return null;
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  };
 
+  const router = useRouter();
   const numbers: CockpitNumber[] = loading || loadError ? [] : [
     { id: "garage.number.saved", label: "Saved setups", value: String(profiles.length) },
     { id: "garage.number.shown", label: "Shown", value: String(filtered.length), tone: "plain" },
     { id: "garage.number.types", label: "Vehicle types", value: String(typeKeys.length), tone: "plain" },
-    ...(latest ? [{ id: "garage.number.updated", label: "Last updated", value: fmtDate(latest.updated_at), tone: "plain" as const }] : []),
+    ...(latest && fmtDate(latest.updated_at)
+      ? [{ id: "garage.number.updated", label: "Last updated", value: fmtDate(latest.updated_at) as string, tone: "plain" as const }]
+      : []),
   ];
 
-  const paramRows = selected ? Object.entries(selected.params).map(([k, v]) => ({ label: paramLabel(k), value: (typeof v === "object" ? JSON.stringify(v) : String(v)) + (paramUnit(k) ? ` ${paramUnit(k)}` : "") })) : [];
+  /**
+   * Vehicle parameters are read by an engineer, so a nested object is rendered as its own labelled
+   * values rather than as `{"a":0.826,"b":0.704}`: the stringified form was clipped at 390 and at
+   * 1280, which made it unreadable at every width. A value that cannot be rendered as a number or
+   * a short string says so instead of dumping the object.
+   */
+  const formatParamValue = (value: unknown): string => {
+    if (value === null || value === undefined) return "not set";
+    if (typeof value === "number") return Number.isFinite(value) ? String(value) : "not a number";
+    if (typeof value === "boolean") return value ? "yes" : "no";
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) {
+      return value.every((v) => typeof v === "number")
+        ? value.join(", ")
+        : `${value.length} values, unformatted`;
+    }
+    if (typeof value === "object") {
+      const entries = Object.entries(value as Record<string, unknown>);
+      if (entries.every(([, v]) => typeof v === "number" || typeof v === "string")) {
+        return entries.map(([k, v]) => `${k} ${String(v)}`).join(" · ");
+      }
+      return `${entries.length} values, unformatted`;
+    }
+    return "unformatted";
+  };
+
+  const paramRows = selected
+    ? Object.entries(selected.params).map(([k, v]) => ({
+        label: paramLabel(k),
+        value: formatParamValue(v) + (paramUnit(k) ? ` ${paramUnit(k)}` : ""),
+      }))
+    : [];
 
   return (
     <StudioShell
@@ -164,15 +209,16 @@ export default function GarageDashboard() {
       subtitle={`${profiles.length} saved configuration${profiles.length !== 1 ? "s" : ""}. Select a card to see every parameter, or load it into the simulator.`}
       status={loading ? { label: "Loading", tone: "idle" } : loadError ? { label: "Not loaded", tone: "idle" } : { label: `${profiles.length} saved`, tone: "ok" }}
       numbers={numbers}
+      // The one action this page exists for: start a new setup. It was a link in the secondary
+      // row, which left the cockpit without a primary action and the page the only one of the
+      // studios that did not match the shell.
+      primaryAction={{ label: "New setup", onClick: () => router.push("/quarter-car") }}
       secondaryActions={
         <>
           <button type="button" onClick={fetchProfiles} disabled={loading}
             className="inline-flex items-center gap-1.5 rounded border border-hairline px-2.5 py-1 text-xs text-gray-200 hover:text-signal disabled:opacity-50">
             <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> Refresh
           </button>
-          <Link href="/quarter-car" className="inline-flex items-center gap-1.5 rounded bg-signal px-2.5 py-1 text-xs font-bold text-carbon hover:brightness-110">
-            <Plus size={12} /> New Setup
-          </Link>
         </>
       }
       leftCards={
@@ -275,7 +321,7 @@ export default function GarageDashboard() {
                       </button>
                     )}
                     <div className="mt-auto flex items-center justify-between">
-                      <span className="text-xs text-zinc-400">{fmtDate(p.updated_at)}</span>
+                      <span className="text-xs text-zinc-400">{fmtDate(p.updated_at) ?? "No saved date"}</span>
                       <Link href={`${meta.href}?load=${p.id}`} className="flex items-center gap-1 text-xs font-bold text-gray-300 hover:text-signal">Load Setup <ArrowRight size={13} /></Link>
                     </div>
                   </div>

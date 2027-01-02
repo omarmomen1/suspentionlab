@@ -159,8 +159,54 @@ async def test_deep_setup_comparison_why_b_is_better(authenticated_client: Async
     assert len(data["what_got_worse"]) >= 1
 
 
+#: Sweeps the route handed to a worker during a test: (job_id, payload) per submission.
+_SUBMITTED_SWEEPS: list = []
+
+
+@pytest.fixture
+def submitted_sweeps(monkeypatch):
+    """Capture what the route queues instead of running a real sweep in a unit test.
+
+    The frontier itself is proved against the worker entrypoint in
+    tests/test_batch_optimize_is_a_job.py; this fixture only records the handoff.
+    """
+    from suspensionlab.backend.api.routes import experiment_routes
+    from suspensionlab.backend.workers import task_queue
+
+    class _NoQueue:
+        def enqueue(self, *args, **kwargs):
+            raise RuntimeError("no queue in tests")
+
+    _SUBMITTED_SWEEPS.clear()
+    monkeypatch.setattr(task_queue, "job_queue", _NoQueue())
+    monkeypatch.setattr(
+        experiment_routes,
+        "_start_in_process",
+        lambda job_id, payload, carrier: _SUBMITTED_SWEEPS.append((job_id, payload)),
+    )
+    yield _SUBMITTED_SWEEPS
+    _SUBMITTED_SWEEPS.clear()
+
+
+async def _ensure_test_user(db_session):
+    """The jobs table has a foreign key to users, so the test user has to exist."""
+    from suspensionlab.backend.database.models.user import User
+
+    await db_session.merge(
+        User(
+            id=uuid.UUID("00000000-0000-0000-0000-000000000000"),
+            email="test@suspensionlab.pro",
+            password_hash="x",
+        )
+    )
+    await db_session.commit()
+
+
 @pytest.mark.asyncio
-async def test_multi_objective_pareto_batch_optimization(authenticated_client: AsyncClient):
+async def test_multi_objective_pareto_batch_optimization(
+    authenticated_client: AsyncClient, db_session, submitted_sweeps
+):
+    await _ensure_test_user(db_session)
     payload = {
         "base_params": {
             "m_s": 320.0,
@@ -175,22 +221,23 @@ async def test_multi_objective_pareto_batch_optimization(authenticated_client: A
     }
 
     resp = await authenticated_client.post("/api/v1/experiments/batch-optimize", json=payload)
-    assert resp.status_code == 200
+    # A sweep is a job: the request starts it and answers with the receipt, never with
+    # the frontier. The frontier is polled from GET /api/v1/jobs/{job_id}, so a host
+    # slower than the sweep shows a job still running instead of an error page.
+    assert resp.status_code == 202
     data = resp.json()
+    assert data["job_id"]
+    assert data["status"] == "PENDING"
+    assert data["poll_url"] == f"/api/v1/jobs/{data['job_id']}"
 
-    # Every combination of the two ranges the request asked for.
-    assert data["total_evaluated"] == (
-        payload["param_ranges"]["k_s"][2] * payload["param_ranges"]["c"][2]
-    )
-    assert data["feasible_count"] > 0
-    assert data["pareto_optimal_count"] > 0
-    assert len(data["candidates"]) == data["feasible_count"]
-    assert len(data["pareto_frontier"]) == data["pareto_optimal_count"]
-
-    # Best compromise point
-    assert data["best_compromise"] is not None
-    assert "best_compromise_explanation" in data
-    assert "Utopia point" in data["best_compromise_explanation"]
+    # The queued job carries exactly the request the caller made; nothing is defaulted
+    # or dropped between the route and the worker that runs the sweep.
+    queued = submitted_sweeps
+    assert len(queued) == 1
+    job_id, job_payload = queued[0]
+    assert job_id == data["job_id"]
+    assert job_payload["base_params"] == payload["base_params"]
+    assert job_payload["param_ranges"] == payload["param_ranges"]
 
 
 @pytest.mark.asyncio
