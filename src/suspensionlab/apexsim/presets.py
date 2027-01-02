@@ -17,6 +17,8 @@ from __future__ import annotations
 from typing import Dict, Tuple
 
 from suspensionlab.apexsim.truth_registry import (
+    DriveLayout,
+    DriveSpec,
     Provenance,
     Quantity,
     SI_UNITS,
@@ -61,6 +63,7 @@ def _build(
     tire_rear_id: str,
     rows: Dict[str, Tuple[float, Provenance, str, float | None]],
     references: Dict[str, str],
+    drive: DriveSpec,
 ) -> VehicleTruthManifest:
     quantities = {
         name: _quantity(name, value, provenance, source, uncertainty)
@@ -73,6 +76,7 @@ def _build(
         tire_rear_id=tire_rear_id,
         quantities=quantities,
         references=references,
+        drive=drive,
     )
 
 
@@ -121,6 +125,14 @@ def fsae_preset() -> VehicleTruthManifest:
         "ref-fsae-10in-slick",
         rows,
         {"vehicle_class": "FSAE", "source": _FSAE_SOURCE},
+        drive=DriveSpec(
+            layout=DriveLayout.RWD,
+            provenance=_ASSUMED,
+            source_ref=(
+                "class-typical: the reference car is a rear-wheel-drive single seater, as most "
+                "FSAE cars are; the preset is class-typical, not a specific car"
+            ),
+        ),
     )
 
 
@@ -169,6 +181,14 @@ def gt3_preset() -> VehicleTruthManifest:
         "ref-gt3-18in-slick",
         rows,
         {"vehicle_class": "GT3", "source": _GT3_SOURCE},
+        drive=DriveSpec(
+            layout=DriveLayout.RWD,
+            provenance=_ASSUMED,
+            source_ref=(
+                "class-typical: GT3 cars are rear-wheel drive, and the preset is class-typical "
+                "rather than a specific homologated car, so no single manufacturer document is cited"
+            ),
+        ),
     )
 
 

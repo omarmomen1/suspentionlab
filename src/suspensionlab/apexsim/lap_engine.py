@@ -22,6 +22,13 @@ curvature and to the suspension's kinematics:
   load transfer, which is what makes an ARB choice visible in the lap.
 * braking and traction limits from the friction ellipse remaining after the
   lateral demand, capped by the manifest's brake force, drive force and power.
+  Traction is limited by the axle or axles the manifest says the engine drives
+  (``drive``): the rear axle for a rear-drive car and for every manifest that
+  states no drive layout, the front axle for a front-drive car, and both axles
+  for an all-wheel-drive car, either on a stated torque split or, when none is
+  stated, apportioned freely (an upper bound, and the run says so). Drive layout
+  changes this limit only: the cornering limit below is evaluated with no drive
+  force on the tyres, so steady-state lateral grip does not depend on it.
 * camber and motion ratio come from the rack kinematics at the current wheel
   travel, via a precomputed travel table.
 * bumpstop engagement adds roll stiffness to that axle, which moves the lateral
@@ -55,6 +62,14 @@ Limitations, stated rather than hidden
 Transient damper behaviour, tire relaxation length, differential behaviour,
 driver model and aero map dependence on ride height and yaw are not modelled.
 The car is a rigid body on four independent quasi-steady contact patches.
+Power-on balance is not modelled: the cornering limit carries no drive force, so
+the engine does not predict understeer or oversteer caused by being on the
+throttle. The limit is solved at Fx = 0, which also means the small tractive force
+a driven axle supplies against drag and rolling resistance at constant speed is not
+subtracted from its lateral capacity; the friction ellipse costs a sliver of grip
+there, negligible at skidpad speed and growing with speed. Combined load enters one way only, through the traction limit falling
+as the lateral demand on the driven axle rises. The driven axle's normal load is
+read where it is computed, with no longitudinal load transfer under drive.
 """
 
 from __future__ import annotations
@@ -411,6 +426,15 @@ class ApexLapEngine:
             "front": None if stated_f is None else float(stated_f.value),
             "rear": None if stated_r is None else float(stated_r.value),
         }
+        # Drive layout: which axle's remaining grip limits the drive force. A manifest that states
+        # none keeps the rear-drive limit this engine has always applied, and the run reports that
+        # it did (truth_registry.VehicleTruthManifest.drive_basis).
+        drive = manifest.drive
+        consts["drive_layout"] = "RWD" if drive is None else drive.layout.value
+        consts["drive_split"] = (
+            None if drive is None or drive.torque_split_front is None else float(drive.torque_split_front.value)
+        )
+        consts["drive_stated"] = drive is not None
         if manifest.aero_map is not None:
             # a supplied map replaces the constant coefficients; at the static ride
             # height here, per node from the carried travel inside solve()
@@ -639,7 +663,32 @@ class ApexLapEngine:
             rear_axle = grip_axle[1] / max(1.0 - bias, 1e-9)
             return max(0.0, min(min(front_axle, rear_axle), c["brake_max"])) / mass
         power_limit = c["power"] / max(speed, 1.0)
-        return max(0.0, min(grip_axle[1], c["drive_max"], power_limit)) / mass
+        return max(0.0, min(self._drive_capacity(c, grip_axle), c["drive_max"], power_limit)) / mass
+
+    def _drive_capacity(self, c: dict, grip_axle: List[float]) -> float:
+        """Drive force the driven axle or axles can still put down, in N.
+
+        ``grip_axle`` is the longitudinal capacity each axle has left after the lateral demand
+        already on its tyres (front, rear), in N. Which of the two is available depends on the
+        drive layout, and that is the whole of what a drive layout changes in this engine:
+
+        * rear-wheel drive, and every manifest that states no layout: the rear axle. This is the
+          engine's historical behaviour, so a car that states nothing is bit-identical.
+        * front-wheel drive: the front axle.
+        * all-wheel drive with a stated front share ``k``: each axle delivers its share, so the
+          total is the smaller of ``front / k`` and ``rear / (1 - k)``.
+        * all-wheel drive with no stated split: both axles, apportioned freely. No real centre
+          differential can do that, so it is an upper bound on acceleration and the run says so.
+        """
+        layout = c["drive_layout"]
+        if layout == "FWD":
+            return float(grip_axle[0])
+        if layout == "AWD":
+            split = c["drive_split"]
+            if split is None:
+                return float(grip_axle[0] + grip_axle[1])
+            return float(min(grip_axle[0] / split, grip_axle[1] / (1.0 - split)))
+        return float(grip_axle[1])
 
     def _refresh_aero_nodes(self, c: dict, travel: np.ndarray) -> None:
         """Per-node CLA from the carried travel (previous pass). No-op without a map."""
