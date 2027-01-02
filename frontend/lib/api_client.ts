@@ -2007,6 +2007,13 @@ export interface ParetoCandidate {
   explanation: string;
 }
 
+/** Receipt for a started sweep: the frontier is polled, not returned. */
+export interface BatchOptimizeAccepted {
+  job_id: string;
+  status: string;
+  poll_url: string;
+}
+
 export interface ParetoFrontierResponse {
   total_evaluated: number;
   feasible_count: number;
@@ -2067,12 +2074,17 @@ export class ExperimentApi {
     });
   }
 
+  /**
+   * Starts a Pareto sweep. The sweep is a job, so this resolves with the job id and the
+   * frontier arrives from SimulationApi.getJobStatus once the solver has finished. A
+   * slow host then shows a job still running instead of a 500 that looks like a bug.
+   */
   static async batchOptimize(payload?: {
     base_params?: Record<string, any>;
     param_ranges?: Record<string, number[]>;
     road_profile?: Record<string, any>;
-  }): Promise<ParetoFrontierResponse> {
-    return apiJson<ParetoFrontierResponse>("/api/v1/experiments/batch-optimize", {
+  }): Promise<BatchOptimizeAccepted> {
+    return apiJson<BatchOptimizeAccepted>("/api/v1/experiments/batch-optimize", {
       method: "POST",
       body: JSON.stringify(payload || {}),
     });
