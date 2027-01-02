@@ -42,3 +42,21 @@ loop must come from a thread.
 
 Hiding the message first would delete the only copy of the evidence, which is why it is still
 showing.
+
+## 3. An availability gate on /sensitivity
+
+**What it would do.** Read the API's memory budget before firing the sweep, and when the instance
+has no headroom, say so on the page instead of sending 400 solves that cannot be afforded.
+
+**Why it is not in the freeze.** The number it needs is not reachable from the page as the app is
+deployed. A browser fetch from the page to `suspensionlab-api-docker.onrender.com/health` fails: the
+app reaches its API through its own host, not directly, and the frontend is a static export, so
+there is no frontend server route that could read the budget on the page's behalf. A gate that
+cannot read its input is worse than no gate — it either never blocks, or blocks on a guess.
+
+**What it needs.** One proxied health path on the worker in front of the app, or the budget
+returned by an endpoint the page already calls. Then the gate is a small frontend change.
+
+**Why it can wait.** The page works when the instance is healthy. When it is not, the refusal is
+honest and precisely worded: it names the ceiling, the resident figure, the free figure and the
+reserve, so a user who hits it can see it is the instance and not their inputs.
