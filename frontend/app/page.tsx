@@ -48,6 +48,12 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
 
+//: Split out so the ledger can show the verified rows as one counted line and give the FAILED row
+//: the room it deserves. Nothing is dropped: every claim is still on the page with its evidence.
+const VERIFIED_CLAIMS = CLAIMS.filter((c) => c.status === "VERIFIED");
+const FAILED_CLAIM = CLAIMS.find((c) => c.status === "FAILED") ?? CLAIMS[0];
+const OPEN_CLAIMS = CLAIMS.filter((c) => c.status !== "VERIFIED" && c.status !== "FAILED");
+
 export default function HomePage() {
   const { user } = useAuth();
 
@@ -135,35 +141,44 @@ export default function HomePage() {
       {/* 3. Measured data: what passed, what failed, and what could not be tested */}
       <MeasuredValidationPanel />
 
-      {/* 5. Claims ledger */}
-      <section aria-labelledby="claims-title" className="border-b border-hairline px-4 py-14 sm:px-6">
-        <div className="mx-auto max-w-[1280px] space-y-5">
+      {/* 4. Claims ledger. The FAILED row keeps its own words: this is the only place on the page
+             where the app admits something is wrong, and shortening the page must not turn it into a
+             line of general honesty. The verified rows are one counted line that still names them. */}
+      <section aria-labelledby="claims-title" className="border-b border-hairline px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-[1280px] space-y-4">
           <h2 id="claims-title" className="font-[var(--font-display)] text-2xl font-bold">Claims ledger</h2>
           <p className="max-w-3xl text-sm text-gray-400">
-            What we claim, what we check it against, and what is still open. A row marked VERIFIED
-            is checked against something independent of the code that produced it; a row marked
-            NOT_RUN is open, and says why.
+            What we claim, what we check it against, and what is still open. A VERIFIED row is checked
+            against something independent of the code that produced it.
           </p>
-          <div className="overflow-x-auto rounded border border-hairline bg-panel">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-hairline text-xs text-gray-400">
-                  <th className="p-3">Claim</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Evidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {CLAIMS.map((c) => (
-                  <tr key={c.claim} className="border-b border-hairline last:border-b-0 text-gray-300">
-                    <td className="p-3">{c.claim}</td>
-                    <td className="p-3"><StatusPill status={c.status} /></td>
-                    <td className="p-3 text-gray-400">{c.evidence}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+          <p className="text-xs leading-relaxed text-gray-300" data-testid="claims-verified-line">
+            <span className="mr-2 rounded border border-signal/40 px-1.5 py-0.5 font-mono text-xs text-signal">5 VERIFIED</span>
+            {VERIFIED_CLAIMS.map((c, i) => (
+              <span key={c.claim}>
+                {i > 0 ? " · " : ""}
+                {c.claim} <span className="text-zinc-500">({c.evidence})</span>
+              </span>
+            ))}
+          </p>
+
+          <div className="rounded border border-rose-500/40 bg-rose-950/20 p-4" data-testid="claims-failed-row">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <StatusPill status="FAILED" />
+              <span className="text-sm font-semibold text-white">{FAILED_CLAIM.claim}</span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-gray-300">{FAILED_CLAIM.evidence}</p>
           </div>
+
+          <ul className="space-y-2">
+            {OPEN_CLAIMS.map((c) => (
+              <li key={c.claim} className="flex flex-wrap items-baseline gap-2 text-xs text-gray-300">
+                <StatusPill status={c.status} />
+                <span className="font-medium text-white">{c.claim}</span>
+                <span className="text-gray-400">{c.evidence}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

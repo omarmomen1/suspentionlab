@@ -169,120 +169,8 @@ export default function FlagshipApexSim() {
           </ul>
         </div>
 
-        {/* Chart: axes in DOM, geometry in a stretched SVG */}
-        <div className="mt-4">
-          <div className="flex gap-2">
-            <div className="relative w-6 shrink-0" aria-hidden>
-              {speedTicks.map((t) => (
-                <span
-                  key={t.kph}
-                  className="v2-num absolute right-0 -translate-y-1/2 text-xs text-gray-500"
-                  style={{ top: `${t.top}%` }}
-                >
-                  {t.kph}
-                </span>
-              ))}
-            </div>
-            <div className="min-w-0 flex-1">
-              <svg
-                data-testid="apexsim-trace"
-                viewBox={`0 0 ${W} ${H}`}
-                preserveAspectRatio="none"
-                className="h-[190px] w-full sm:h-[250px]"
-                role="img"
-                aria-label={`Speed trace for one ApexSim run of ${RUN.vehicle_label} at ${RUN.track_label}, coloured by what limited the car at each node, with lateral acceleration underneath.`}
-              >
-                {speedTicks.map((t) => {
-                  const yPos = (t.top / 100) * H;
-                  return (
-                    <line
-                      key={t.kph}
-                      x1={0}
-                      x2={W}
-                      y1={yPos}
-                      y2={yPos}
-                      stroke="rgba(255,255,255,0.10)"
-                      strokeWidth={1}
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  );
-                })}
-                {distanceTicks.map((t) => (
-                  <line
-                    key={t.label}
-                    x1={(t.left / 100) * W}
-                    x2={(t.left / 100) * W}
-                    y1={SPEED_TOP}
-                    y2={LAT_BOTTOM}
-                    stroke="rgba(255,255,255,0.06)"
-                    strokeWidth={1}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-
-                {speedSegments.map((seg, i) => (
-                  <path
-                    key={i}
-                    d={seg.d}
-                    stroke={seg.color}
-                    strokeWidth={2}
-                    fill="none"
-                    strokeLinecap="round"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-
-                <path d={latArea} fill="rgba(87,200,220,0.12)" stroke="none" />
-                <path
-                  d={latPath}
-                  stroke={MEASURED}
-                  strokeWidth={1.25}
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-                <line
-                  x1={0}
-                  x2={W}
-                  y1={SPEED_BOTTOM}
-                  y2={SPEED_BOTTOM}
-                  stroke="rgba(255,255,255,0.10)"
-                  strokeWidth={1}
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-              <div className="relative mt-1 h-3" aria-hidden>
-                {distanceTicks.map((t) => (
-                  <span
-                    key={t.label}
-                    className="v2-num absolute -translate-x-1/2 text-xs text-gray-500"
-                    style={{ left: `${t.left}%` }}
-                  >
-                    {t.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-0.5 w-4" style={{ background: SIGNAL }} />
-            At the cornering limit
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-0.5 w-4" style={{ background: MEASURED }} />
-            Power limited
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-0.5 w-4" style={{ background: NEUTRAL }} />
-            Braking
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-0.5 w-4" style={{ background: MEASURED, opacity: 0.5 }} />
-            Lateral acceleration, lower trace
-          </span>
-        </div>
+        {/* The trace chart came off this card in the landing cut to the height budget.
+            The run it drew is still here as figures, sectors and its own record. */}
 
         {/* What the lap was made of, counted from the run's own regime labels */}
         <div className="mt-4">
@@ -339,8 +227,7 @@ export default function FlagshipApexSim() {
             scripts/apexsim/export_landing_run.py
           </code>
           . Every input on this preset is a stated class-typical assumption and none is measured,
-          which is why the tier reads {RUN.confidence_tier}. The lap is a derived result from
-          assumed inputs, and it says so.
+          which is why the tier reads {RUN.confidence_tier}.
         </p>
       </div>
     </article>

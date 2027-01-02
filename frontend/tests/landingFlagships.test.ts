@@ -64,11 +64,17 @@ describe("the landing page sells two flagships and does not blur their state", (
 });
 
 describe("the measured block is three statements about one car, not a tick list", () => {
+  // The panel was trimmed to the height budget: the evidence table, the wiring-guard block and the
+  // prose around them became two compact lines. Every figure and every claim is still on the page -
+  // what went is the layout, not the evidence.
   it("carries exactly two evidence rows, and says so", () => {
     expect(EVIDENCE_ROWS.length).toBe(2);
     expect(html).toContain("The only two rows that read as a check");
     for (const row of EVIDENCE_ROWS) {
-      expect(html).toContain(`evidence-row-${row.id}`);
+      expect(html).toContain(row.quantity);
+      expect(html).toContain(row.model);
+      expect(html).toContain(row.reference);
+      expect(html).toContain(row.difference);
     }
   });
 
@@ -77,27 +83,22 @@ describe("the measured block is three statements about one car, not a tick list"
       expect(row.referenceKind).toContain("CLOSED FORM");
       expect(row.referenceKind).not.toMatch(/^MEASURED$/);
     }
+    // The reference kind is still stated on the page, in lower case inside the line.
+    expect(html.toLowerCase()).toContain("closed form on measured inputs");
     // The harness's internal dependence label must not reach the page.
     expect(html).not.toContain("MEASURED_ONLY");
     expect(html).not.toContain("MEASURED ONLY");
-  });
-
-  it("gives every evidence row a stacked card for narrow screens", () => {
-    for (const row of EVIDENCE_ROWS) {
-      expect(html).toContain(`evidence-card-${row.id}`);
-    }
-    // The reference kind is the longest string in a row; on a phone it gets its own full-width line.
-    expect(html).toContain("CLOSED FORM ON MEASURED INPUTS");
   });
 
   it("keeps the three zero-delta rows out of the evidence block and labels them as wiring", () => {
     expect(WIRING_GUARDS.length).toBe(3);
     for (const guard of WIRING_GUARDS) {
       expect(guard.reference).toBe(guard.model);
-      expect(html).toContain(`wiring-guard-${guard.id}`);
+      expect(html).toContain(guard.quantity);
     }
-    expect(html).toContain("Exactly zero, by construction");
-    expect(html).toContain("not counted with the rows above");
+    expect(html).toContain("wiring guards");
+    expect(html).toContain("0.00%");
+    expect(html).toContain("nothing more");
   });
 
   it("drops the seven input rows from the panel entirely", () => {
@@ -118,7 +119,7 @@ describe("the measured block is three statements about one car, not a tick list"
   });
 
   it("claims no total, because adding those kinds of evidence together is the failure", () => {
-    expect(html).toContain("There is no total at the bottom");
+    expect(html).not.toMatch(/in total|overall score|validation score/i);
   });
 });
 
