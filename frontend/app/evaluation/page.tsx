@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "../../contexts/AuthContext";
+import { sessionGateAction } from "../../lib/entitlementCheck";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { useRouter } from "next/navigation";
 import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
@@ -198,7 +199,7 @@ interface WorkspaceData {
 }
 
 export default function EvaluationPage() {
-  const { user, loading: authLoading, logout, fetchWithAuth } = useAuth();
+  const { user, loading: authLoading, entitlement, retryEntitlement, logout, fetchWithAuth } = useAuth();
   const { vehicle: sharedVehicle } = useWorkspace();
   const router = useRouter();
 
@@ -352,13 +353,21 @@ export default function EvaluationPage() {
   }, [fetchWithAuth]);
 
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (authLoading) return;
+    // "No user" and "the session check did not come back" are different facts, and this page used
+    // to treat them the same: on a free instance a cold start takes 30 to 45 s, the /auth/me call
+    // ran out of its own timeout, and a signed-in visitor who pressed a link landed back on the
+    // sign-in page. A check that did not answer leaves `entitlement` at "failed" and the page shows
+    // a waking state with a retry instead of sending them away.
+    const action = sessionGateAction({ authLoading: false, hasUser: Boolean(user), entitlement });
+    if (action === "wait") return;
+    if (action === "signed-out") {
       router.push("/auth/login");
       return;
     }
     fetchWorkspace();
     trackEvent("evaluation_started");
-  }, [user, authLoading, router, fetchWorkspace, trackEvent]);
+  }, [user, authLoading, entitlement, router, fetchWorkspace, trackEvent]);
 
   // Submit Customer Discovery Feedback
   const handleSubmitFeedback = async () => {
@@ -587,6 +596,33 @@ export default function EvaluationPage() {
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-signal border-t-transparent rounded-full animate-spin"></div>
           <p className="text-xs text-gray-400 font-sans leading-relaxed">Loading Formula Student Evaluation Garage…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // The session check did not come back - most often the backend is waking from a cold start.
+  // That is not a refusal, so the page waits and offers a retry rather than redirecting a
+  // signed-in visitor to sign in.
+  if (!user && entitlement === "failed") {
+    return (
+      <div className="min-h-screen bg-[#0a0a0c] text-white flex items-center justify-center pt-16 px-4">
+        <div className="flex flex-col items-center gap-3 max-w-sm text-center" data-testid="session-check-waking">
+          <div className="w-8 h-8 border-2 border-signal border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-sm text-gray-200 font-sans">
+            The workspace is waking up.
+          </p>
+          <p className="text-xs text-gray-400 font-sans leading-relaxed">
+            Your session could not be checked yet. This is the free instance starting, not a
+            sign-in problem.
+          </p>
+          <button
+            type="button"
+            onClick={() => { void retryEntitlement(); }}
+            className="rounded border border-signal/60 px-3 py-1.5 text-xs font-semibold text-signal hover:bg-signal/10"
+          >
+            Check again
+          </button>
         </div>
       </div>
     );
