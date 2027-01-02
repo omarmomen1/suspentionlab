@@ -12,10 +12,16 @@ vi.mock("next/link", () => ({
 import ApexSimHeader from "../components/apexsim/ApexSimHeader";
 
 /**
- * The seam tooltip must say what the page actually knows. seam_excess_ms2 is a real computation
- * (lap_engine.py: max(0, |a_needed| - cap)), but no configuration the engine ships moves it off
- * zero, so the tooltip reported "inside the car's longitudinal limit" over a check that had never
- * evaluated anything: a constant presented as a finding.
+ * The seam tooltip has to say what the page actually knows, and the page's knowledge changed.
+ *
+ * It used to read "the seam's longitudinal consistency is not evaluated at this node spacing",
+ * because no shipped configuration moved seam_excess_ms2 off zero and a constant was not a finding.
+ * That was the wrong reading of the zero: the excess is the physical closure test - how far the
+ * start/finish segment asks for more longitudinal acceleration than the limit the rest of the lap
+ * obeys - and zero means the segment is inside it. The closure gate now rests on it.
+ *
+ * The end-speed gap stays reported, in the same sentence, because it is large on a lap that is
+ * perfectly closed and reads as a contradiction when it sits unexplained beside the word converged.
  */
 
 const VALIDATION = {
@@ -34,6 +40,7 @@ function solved(overrides: Record<string, unknown> = {}) {
     run: {
       lap_completed: true,
       solver_converged: true,
+      seam_closed: true,
       seam_speed_change_ms: 0.0001,
       seam_gap_ms: 6.66,
       seam_gap_pct: 2.9,
@@ -78,35 +85,37 @@ function renderedText(simResult: any): string {
 describe("the ApexSim seam tooltip says what is known", () => {
   const text = renderedText(solved());
 
-  it("reports the seam gap it does know", () => {
-    // The percentage is of entry speed; the branch that added the closure gate made that explicit.
-    expect(text).toContain("Start/finish speeds differ by 6.66 m/s (2.9% of entry speed)");
+  it("reports the seam gap and says why the two ends differ", () => {
+    expect(text).toContain("The start and end speeds differ by 6.66 m/s (2.9 % of entry speed)");
+    expect(text).toContain("one segment apart");
   });
 
-  it("says the seam's longitudinal consistency is not evaluated at this node spacing", () => {
-    expect(text).toContain("not evaluated at this node spacing");
+  it("says a zero excess means the segment is inside the limit, not that nothing was checked", () => {
+    expect(text).toContain("it asks for no more than the car's longitudinal limit");
+    expect(text).not.toContain("not evaluated at this node spacing");
+  });
+
+  it("puts the figure that decides closure beside the words, not the end-speed gap", () => {
+    // Beside the word CONVERGED a bare 23 per cent reads as the page contradicting itself.
+    expect(text).toContain("seam excess 0.00 m/s²");
+    expect(text).not.toContain("· gap 6.66 m/s");
   });
 
   it("keeps the engine's thresholds out of the tooltip", () => {
-    // 9.3 m and 14.8 m/s are the tightest shipped case, not a property of the visitor's lap: they
-    // belong in the code comment and the PR body, where someone diagnosing the check will look.
+    // The tightest shipped case is not a property of the visitor's lap: it belongs in the code
+    // comment and the PR body, where someone diagnosing the check will look.
     expect(text).not.toContain("9.3 m");
     expect(text).not.toContain("14.8 m/s");
   });
 
-  it("says a lap whose seam did not close is not cyclic and does not report converged", () => {
-    const open = renderedText(solved({ seam_closed: false }));
-    expect(open).toContain("The lap is not cyclic, so it does not report converged.");
-    expect(open).not.toContain("cyclic within the closure limit");
-    // The closure fact does not replace the one about the longitudinal check: both are in the hover.
-    expect(open).toContain("not evaluated at this node spacing");
+  it("says a lap whose seam is outside the limit is not cyclic", () => {
+    const open = renderedText(solved({ seam_closed: false, solver_converged: false, seam_excess_ms2: 2.5 }));
+    expect(open).toContain("2.50 m/s² more than the car can deliver");
+    expect(open).toContain("so the lap is not cyclic");
+    expect(open).toContain("SEAM NOT CLOSED");
   });
 
-  it("says a closed seam is cyclic within the closure limit", () => {
-    expect(renderedText(solved({ seam_closed: true }))).toContain("cyclic within the closure limit");
-  });
-
-  it("does not claim the seam is inside a limit nothing tested", () => {
-    expect(text).not.toContain("inside the car's longitudinal limit");
+  it("says a closed seam is cyclic", () => {
+    expect(renderedText(solved({ seam_closed: true }))).toContain("so the lap is cyclic");
   });
 });

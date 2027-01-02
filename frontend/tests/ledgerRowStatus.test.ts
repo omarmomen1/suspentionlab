@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quarterCarLedgerRows } from "../lib/v2/ledgers";
+import { verdictStatus } from "../lib/v2/status";
 
 // A quarter-car run that succeeded, with the numbers the page renders.
 const RESULT = {
@@ -49,5 +50,37 @@ describe("ledger row status", () => {
     for (const row of inputs) {
       expect(row.status).toBe("NOT_RUN");
     }
+  });
+});
+
+describe("a run that genuinely failed", () => {
+  it("shows FAILED on the rail and invents no ledger rows", () => {
+    // This is the shape the page gets back from the service when a solve fails: an error and no
+    // result. The rail must say FAILED and the ledger must be empty rather than carrying numbers
+    // from a run that did not produce any.
+    const failed = { error: "Solver divergence: NaN in the state derivative" } as any;
+    const verdict = verdictStatus({
+      isRunning: false,
+      error: failed.error,
+      hasResults: false,
+      validityTier: null,
+      hasBaseline: false,
+    });
+
+    expect(verdict.status).toBe("FAILED");
+    expect(quarterCarLedgerRows(null, PARAMS, verdict.status, SOLVER_RUN)).toEqual([]);
+  });
+
+  it("carries FAILED to the rows when a partial result did come back", () => {
+    const verdict = verdictStatus({
+      isRunning: false,
+      error: "Solver divergence",
+      hasResults: true,
+      validityTier: null,
+      hasBaseline: false,
+    });
+    const rows = quarterCarLedgerRows(RESULT, PARAMS, verdict.status, SOLVER_RUN);
+
+    expect(rows.filter((r) => r.source === SOLVER_RUN).every((r) => r.status === "FAILED")).toBe(true);
   });
 });
