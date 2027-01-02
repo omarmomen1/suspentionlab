@@ -79,7 +79,17 @@ export default function LedgerTable({ rows, caption, pinnedIds = [], onTogglePin
                 </td>
                 <td className="p-2 text-gray-400">{r.unit}</td>
                 <td className="p-2 text-right">
-                  {d === null ? <EmptyState /> : <span className="v2-num">{`${d > 0 ? "+" : ""}${d.toFixed(dp)}`}</span>}
+                  {d === null ? (
+                    hasAnyBase ? (
+                      <EmptyState />
+                    ) : (
+                      // No baseline anywhere in this table: a dash, and the note under the table
+                      // says why once. Twelve "Not available" cells read as twelve broken numbers.
+                      <span className="text-zinc-600" aria-label="no baseline">—</span>
+                    )
+                  ) : (
+                    <span className="v2-num">{`${d > 0 ? "+" : ""}${d.toFixed(dp)}`}</span>
+                  )}
                 </td>
                 <td className="p-2"><StatusPill status={r.status ?? null} label={r.statusLabel} /></td>
                 <td className="p-2 text-zinc-400">{r.source}</td>
