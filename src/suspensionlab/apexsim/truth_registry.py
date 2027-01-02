@@ -544,6 +544,17 @@ class VehicleTruthManifest(BaseModel):
             ) and not drive.source_ref:
                 unsourced.append("drive_layout")
                 warnings.append("UNSOURCED:drive_layout claims %s but names no source" % drive.provenance.value)
+            if drive.layout is DriveLayout.AWD and drive.torque_split_front is None:
+                # Refusing the run would be worse than labelling it: a Haldex or an active
+                # centre diff has no single published split, so an owner asked for one types
+                # 0.5 to get past the validator and an honest labelled bound becomes an
+                # invented constant. The run is allowed and says what its limit is.
+                warnings.append(
+                    "AWD_SPLIT_NOT_STATED_UPPER_BOUND - all-wheel drive with no stated torque "
+                    "split: the drive force is apportioned freely between the axles, so the "
+                    "traction limit is an ideal upper bound on acceleration, not a fixed "
+                    "mechanical differential. State torque_split_front to bound it."
+                )
         else:
             warnings.append(
                 "DRIVE_LAYOUT_NOT_STATED - traction is modelled as rear-wheel drive, the "
@@ -618,7 +629,12 @@ class VehicleTruthManifest(BaseModel):
                 "drive force on the tyres, so on a constant-radius skidpad an all-wheel-drive car "
                 "and the same car with its drive force set to zero reach the same peak lateral g. "
                 "That is the correct answer rather than an ignored input: lateral grip in a steady "
-                "corner does not depend on which axle is driven."
+                "corner does not depend on which axle is driven. The limit is solved at Fx = 0: no "
+                "drive force at all, so the small tractive force a driven axle supplies against "
+                "drag and rolling resistance at constant speed is not taken off its lateral "
+                "capacity. On the friction ellipse that costs a sliver of grip; it is negligible "
+                "at skidpad speed and grows with speed, and leaving it out means the reported "
+                "cornering limit is very slightly optimistic rather than pessimistic."
             ),
             "not_modelled": (
                 "power-on balance. Drive force does consume the lateral capacity of the axle "

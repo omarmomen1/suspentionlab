@@ -60,7 +60,10 @@ driver model and aero map dependence on ride height and yaw are not modelled.
 The car is a rigid body on four independent quasi-steady contact patches.
 Power-on balance is not modelled: the cornering limit carries no drive force, so
 the engine does not predict understeer or oversteer caused by being on the
-throttle. Combined load enters one way only, through the traction limit falling
+throttle. The limit is solved at Fx = 0, which also means the small tractive force
+a driven axle supplies against drag and rolling resistance at constant speed is not
+subtracted from its lateral capacity; the friction ellipse costs a sliver of grip
+there, negligible at skidpad speed and growing with speed. Combined load enters one way only, through the traction limit falling
 as the lateral demand on the driven axle rises. The driven axle's normal load is
 read where it is computed, with no longitudinal load transfer under drive.
 """
