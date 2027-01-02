@@ -199,9 +199,12 @@ async def saml_acs(
         "organization_id": str(org.id),
         "team_id": str(user.team_id) if user.team_id else None,
     })
+    # "flow": "persistent" is the cookie shape this login issues (sl_authed for seven days),
+    # carried so /auth/refresh renews the hint in the same shape instead of guessing.
     refresh_token = create_refresh_token({
         "sub": str(user.id),
         "email": user.email,
+        "flow": "persistent",
     })
 
     redirect_dest = f"{settings.app_base_url.rstrip('/')}{target_return_to}"

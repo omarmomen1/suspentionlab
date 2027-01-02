@@ -36,11 +36,15 @@ test.describe("correlation model comparison", () => {
       }
     });
 
-    // Mark the session the way the app's middleware expects, so the page renders without a
-    // login round trip. The readable cookies are what it checks; the token itself is HttpOnly.
+    // Write the cookie set a login actually produces, so the page renders without a login round
+    // trip. The guard reads sl_token (or sl_refresh_token); sl_authed alone is not a session, and
+    // a jar holding only the hint is a state no login path in this repo writes - it redirects
+    // every protected page to /auth/login. The token value is never validated here because every
+    // /api/v1/** request is answered at the network layer below.
     const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
     await page.context().addCookies([
-      { name: "sl_authed", value: "1", url: baseURL },
+      { name: "sl_token", value: "e2e-session-token", url: baseURL },
+      { name: "sl_authed", value: "true", url: baseURL },
       { name: "csrf_token", value: "e2e", url: baseURL },
     ]);
 
