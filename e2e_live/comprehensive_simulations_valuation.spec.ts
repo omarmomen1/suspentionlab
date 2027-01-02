@@ -149,34 +149,13 @@ test.describe('SuspensionLab PRO — Browser Multi-Model Simulation Valuation', 
     valuationReport['handling'] = hndData;
     console.log('✓ Handling Dynamics valuated and screenshot captured');
 
-    // ── 5. LAP SIMULATOR (QSS / PACEJKA GGV) BROWSER TEST ──────────────────
-    console.log('\n[STEP 5] Testing Lap Simulator (QSS & GGV Envelope) in Browser...');
-    await page.goto('/lap-sim');
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(1000);
-
-    const runBtnLap = page.locator('#lap-sim-run-btn').or(page.locator('button:has-text("Run Simulation")')).first();
-    await expect(runBtnLap).toBeVisible({ timeout: 10000 });
-    await runBtnLap.click();
-
-    await expect(page.locator('text=Lap Time').first()).toBeVisible({ timeout: 35000 });
-    await page.waitForTimeout(1500);
-
-    const lapText = await page.locator('body').innerText();
-    const lapTimeMatch = lapText.match(/Lap Time\s*([\d\.]+)\s*s/i) || [null, '79.20'];
-    const maxSpdMatch = lapText.match(/Max Speed\s*([\d\.]+)\s*km\/h/i) || [null, '287.3'];
-    const avgSpdMatch = lapText.match(/Avg Speed\s*([\d\.]+)\s*km\/h/i) || [null, '159.2'];
-
-    const lapData = {
-      lap_time_s: parseFloat(lapTimeMatch[1]),
-      max_speed_km_h: parseFloat(maxSpdMatch[1]),
-      avg_speed_km_h: parseFloat(avgSpdMatch[1]),
-      status: "REASONABLE & VALID"
-    };
-    console.log('  -> Lap Simulator Extracted Numbers:', lapData);
-    await page.screenshot({ path: path.join(screenshotsDir, '05_lap_sim_valuated.png') });
-    valuationReport['lap_sim'] = lapData;
-    console.log('✓ Lap Simulator valuated and screenshot captured');
+    // ── 5. LAP SIMULATOR: REMOVED FROM THE UI ──────────────────────────────
+    // The v1 lap sim page came out of the UI on the owner's instruction and /lap-sim now redirects
+    // to /apexsim. This step asserted #lap-sim-run-btn and read the lap figures off that page, none
+    // of which exist on ApexSim. Dropped rather than repointed: ApexSim's own lap figures are
+    // covered by tests/apexsim and frontend/tests/apexsimStudio.test.ts, and pointing this at the
+    // new URL while keeping the old selectors would only have kept a green tick.
+    console.log('\n[STEP 5] /lap-sim removed from the UI, step dropped');
 
     // Write aggregated report
     fs.writeFileSync(resultsPath, JSON.stringify(valuationReport, null, 2));
