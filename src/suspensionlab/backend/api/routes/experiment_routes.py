@@ -12,7 +12,9 @@ POST /api/v1/experiments/batch-optimize → Batch optimization & multi-objective
 """
 from __future__ import annotations
 
+import asyncio
 import functools
+import uuid
 
 from typing import Any, Dict, List, Optional
 import logging
@@ -24,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.database.core import get_db_dependency
+from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.security.auth import require_plan, verify_api_key
 from suspensionlab.backend.services.experiment_service import ExperimentService
 from suspensionlab.shared.models import PlanTier
@@ -56,6 +59,14 @@ class BatchOptimizeRequest(BaseModel):
     base_params: Optional[Dict[str, Any]] = Field(None, description="Base setup parameters")
     param_ranges: Optional[Dict[str, List[float]]] = Field(None, description="Parameter ranges for grid sweep e.g. {'k_s': [20000, 50000, 5]}")
     road_profile: Optional[Dict[str, Any]] = Field(None, description="Road excitation profile")
+
+
+class BatchOptimizeAccepted(BaseModel):
+    """A sweep is a job now. This is the receipt, not the frontier."""
+
+    job_id: str
+    status: str
+    poll_url: str
 
 
 @router.post("/run", status_code=status.HTTP_201_CREATED, dependencies=_PRO_ONLY)
@@ -191,23 +202,104 @@ async def compare_setups(
         raise HTTPException(status_code=500, detail="Comparison evaluation failed.")
 
 
-@router.post("/batch-optimize", dependencies=_PRO_ONLY)
+#: Strong references to in-process job tasks. A bare create_task result can be garbage
+#: collected mid-run, which would leave a job row in RUNNING with nothing executing it.
+_BACKGROUND_TASKS: set = set()
+
+
+def _start_in_process(job_id: str, payload: Dict[str, Any], trace_carrier: Dict[str, Any]) -> None:
+    """Run a job on the bounded compute pool when there is no queue to hand it to."""
+    from suspensionlab.backend.workers.unified_worker import run_job
+
+    loop = asyncio.get_running_loop()
+    task = loop.create_task(bounded_run(run_job, job_id, payload, trace_carrier))
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+
+
+@router.post(
+    "/batch-optimize",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=BatchOptimizeAccepted,
+    dependencies=_PRO_ONLY,
+)
 async def batch_optimize(
     req: BatchOptimizeRequest,
     user: dict = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
 ):
     """
-    Executes multi-objective optimization across candidate setups and returns the Pareto frontier.
+    Starts a multi-objective Pareto sweep and answers with the job, not the frontier.
+
+    The sweep is 36 quarter-car solves by default. It used to run inside the request, so
+    a slow host turned a working sweep into a 500 with no way to tell the two apart:
+    on a free instance at 0.1 CPU the same work takes longer than the 30 s the edge
+    worker waits, and the caller saw the edge's error page as if the app had failed.
+    It now runs as a job and the caller polls `GET /api/v1/jobs/{job_id}` for the
+    frontier, which is the same path the optimisation and simulation jobs use. A sweep
+    that outlives its old deadline shows up as a job still running instead.
     """
+    job_id = str(uuid.uuid4())
+    payload: Dict[str, Any] = {
+        "base_params": req.base_params or {},
+        "param_ranges": req.param_ranges,
+        "road_profile": req.road_profile,
+    }
+
+    raw_uid = getattr(user, "user_id", None) or (user.get("user_id") if isinstance(user, dict) else None)
+    raw_team = getattr(user, "team_id", None) or (user.get("team_id") if isinstance(user, dict) else None)
     try:
-        return await bounded_run(
-            functools.partial(
-                ExperimentService.batch_optimize_pareto,
-                base_params=req.base_params or {},
-                param_ranges=req.param_ranges,
-                road_profile=req.road_profile,
-            )
+        user_uuid = uuid.UUID(str(raw_uid)) if raw_uid else None
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid token subject.")
+    team_uuid = None
+    if raw_team:
+        try:
+            team_uuid = uuid.UUID(str(raw_team))
+        except (ValueError, TypeError):
+            team_uuid = None
+
+    db.add(
+        JobRecord(
+            id=uuid.UUID(job_id),
+            user_id=user_uuid,
+            team_id=team_uuid,
+            job_type="BATCH_OPTIMIZE_PARETO",
+            status="PENDING",
+            params=payload,
+            profile=req.road_profile or {},
+        )
+    )
+    await db.commit()
+
+    trace_carrier: Dict[str, Any] = {}
+    try:
+        from opentelemetry.propagate import inject
+
+        inject(trace_carrier)
+    except Exception:  # tracing is optional; a job must not depend on it
+        trace_carrier = {}
+
+    try:
+        from suspensionlab.backend.workers.task_queue import job_queue
+        from suspensionlab.backend.workers.unified_worker import run_job
+
+        await asyncio.to_thread(
+            job_queue.enqueue,
+            run_job,
+            args=(job_id, payload, trace_carrier),
+            job_id=job_id,
+            result_ttl=86400,
+            failure_ttl=86400,
         )
     except Exception as exc:
-        logger.exception("Batch optimization failed: %s", exc)
-        raise HTTPException(status_code=500, detail="Batch optimization failed.")
+        logger.warning(
+            "No queue for batch optimization (%s); running job %s on the bounded compute pool", exc, job_id
+        )
+        _start_in_process(job_id, payload, trace_carrier)
+
+    return BatchOptimizeAccepted(
+        job_id=job_id,
+        status="PENDING",
+        poll_url=f"/api/v1/jobs/{job_id}",
+    )

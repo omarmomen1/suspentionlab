@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Zap } from "lucide-react";
 import PlanGate from "../../components/PlanGate";
 import { ExperimentApi, ParetoFrontierResponse, ParetoCandidate } from "../../lib/api_client";
+import { useJobPolling } from "../../hooks/useJobPolling";
 import StudioShell from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
 import StudioCard from "../../components/studio/StudioCard";
@@ -63,6 +64,7 @@ function OptimizeContent() {
   // day of the deployment's CPU allowance. It only runs when asked, and the guard
   // refuses a second start while one is in flight or inside the cooldown after it.
   const batchRun = useBatchRunControl(batchRunPolicy.optimize.cooldownMs);
+  const { pollJob } = useJobPolling();
   const cooldownSeconds = Math.ceil(batchRun.cooldownRemainingMs / 1000);
 
   const runBatchOptimization = async (userTriggered = false) => {
@@ -83,7 +85,7 @@ function OptimizeContent() {
     let failed = false;
     try {
       setCurrentStep(2); // awaiting the solver
-      const res = await ExperimentApi.batchOptimize({
+      const accepted = await ExperimentApi.batchOptimize({
         base_params: optimizeBaseParams(vehicle as any),
         param_ranges: {
           k_s: [ksMin, ksMax, ksSteps],
@@ -92,6 +94,18 @@ function OptimizeContent() {
         road_profile: {
           speed_mps: roadSpeed,
         },
+      });
+
+      // The sweep runs as a job, so this request only starts it. The frontier arrives
+      // when the job reports completed; until then the page waits rather than showing
+      // a host timeout as if the solver had failed.
+      setCurrentStep(3); // sweep running as a job
+      const res = await new Promise<ParetoFrontierResponse>((resolve, reject) => {
+        pollJob({
+          jobId: accepted.job_id,
+          onCompleted: (result) => resolve(result as ParetoFrontierResponse),
+          onFailed: (message) => reject(new Error(message)),
+        });
       });
 
       setFrontierData(res);
@@ -478,7 +492,7 @@ function OptimizeContent() {
         {isRunning ? (
           <div data-testid="optimize-progress">
             <Callout title="Sweep running">
-              Waiting for the solver on {gridSize} candidates. The backend does not stream per-stage progress, so none is shown.
+              Waiting for the solver on {gridSize} candidates. The sweep runs as a job, so this page can be left and returned to; the backend does not stream per-stage progress, so none is shown.
             </Callout>
           </div>
         ) : null}
