@@ -88,70 +88,78 @@ export default function FlagshipTwin() {
             </div>
           </div>
 
-          <div className="border-b border-hairline px-3 py-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-gray-500">
+          <details className="group border-b border-hairline px-3 py-2" data-testid="twin-details">
+            <summary className="cursor-pointer text-xs uppercase tracking-[0.14em] text-gray-500">
               {PARAMETERS.length} parameters asked for · {identified} identified ·{" "}
-              {PARAMETERS.length - identified} refused
-            </p>
-            {/* Two columns on a phone: three columns leave about 80 px for a label, which cut
-                "Tyre lateral stiffness" to "Tyre lateral st...". The labels say what the number is. */}
-            <ul className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">
-              {PARAMETERS.map((p) => (
-                <li
-                  key={p.name}
-                  title={p.detail}
-                  className={`rounded border px-1.5 py-1 ${
-                    p.identified
-                      ? "border-signal/40 bg-black/20"
-                      : "border-dashed border-slate-600/70 bg-transparent"
-                  }`}
-                >
-                  <p
-                    className={`text-xs font-semibold leading-snug break-words ${
-                      p.identified ? "text-gray-100" : "text-gray-500"
-                    }`}
-                  >
-                    {p.name}
-                  </p>
-                  <p
-                    className={`v2-num text-xs leading-snug break-words ${
-                      p.identified ? "text-signal" : "text-gray-500"
-                    }`}
-                  >
-                    {p.identified ? p.detail : "refused"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
+              {PARAMETERS.length - identified} refused · the list and the what-if
+            </summary>
+            <div className="mt-2">
+              <div className="border-b border-hairline px-3 py-2">
+                <p className="text-xs uppercase tracking-[0.14em] text-gray-500">
+                  {PARAMETERS.length} parameters asked for · {identified} identified ·{" "}
+                  {PARAMETERS.length - identified} refused
+                </p>
+                {/* Two columns on a phone: three columns leave about 80 px for a label, which cut
+                    "Tyre lateral stiffness" to "Tyre lateral st...". The labels say what the number is. */}
+                <ul className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">
+                  {PARAMETERS.map((p) => (
+                    <li
+                      key={p.name}
+                      title={p.detail}
+                      className={`rounded border px-1.5 py-1 ${
+                        p.identified
+                          ? "border-signal/40 bg-black/20"
+                          : "border-dashed border-slate-600/70 bg-transparent"
+                      }`}
+                    >
+                      <p
+                        className={`text-xs font-semibold leading-snug break-words ${
+                          p.identified ? "text-gray-100" : "text-gray-500"
+                        }`}
+                      >
+                        {p.name}
+                      </p>
+                      <p
+                        className={`v2-num text-xs leading-snug break-words ${
+                          p.identified ? "text-signal" : "text-gray-500"
+                        }`}
+                      >
+                        {p.identified ? p.detail : "refused"}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-          <div className="px-3 py-2">
-            <p className="text-xs uppercase tracking-[0.14em] text-gray-500">What-if, with its band</p>
-            <div className="mt-1 flex items-baseline justify-between gap-3">
-              <p className="text-xs text-gray-300">Rear ARB +20%</p>
-              <p className="v2-num text-xs text-gray-200">
-                -0.18 s <span className="text-gray-500">band ±0.31 s</span>
-              </p>
+              <div className="px-3 py-2">
+                <p className="text-xs uppercase tracking-[0.14em] text-gray-500">What-if, with its band</p>
+                <div className="mt-1 flex items-baseline justify-between gap-3">
+                  <p className="text-xs text-gray-300">Rear ARB +20%</p>
+                  <p className="v2-num text-xs text-gray-200">
+                    -0.18 s <span className="text-gray-500">band ±0.31 s</span>
+                  </p>
+                </div>
+                {/* The band straddles zero: the honest read is that this is not a gain. */}
+                <div className="relative mt-3 h-5 w-full">
+                  <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" aria-hidden />
+                  <div
+                    className="absolute inset-y-0 left-[11%] w-[62%] rounded-sm border border-dashed border-signal/60 bg-signal/10"
+                    aria-hidden
+                  />
+                  <div className="absolute inset-y-0 left-[42%] w-0.5 -translate-x-1/2 bg-signal" aria-hidden />
+                  <div className="absolute inset-y-0 left-[60%] w-px -translate-x-1/2 bg-white/50" aria-hidden />
+                </div>
+                <div className="relative mt-1 h-3 text-xs text-gray-500">
+                  <span className="v2-num absolute left-[11%] -translate-x-1/2">-0.49 s</span>
+                  <span className="v2-num absolute left-[73%] -translate-x-1/2">+0.13 s</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                  The band crosses zero, so the screen says the change is inside the noise instead of
+                  promising the gain.
+                </p>
+              </div>
             </div>
-            {/* The band straddles zero: the honest read is that this is not a gain. */}
-            <div className="relative mt-3 h-5 w-full">
-              <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" aria-hidden />
-              <div
-                className="absolute inset-y-0 left-[11%] w-[62%] rounded-sm border border-dashed border-signal/60 bg-signal/10"
-                aria-hidden
-              />
-              <div className="absolute inset-y-0 left-[42%] w-0.5 -translate-x-1/2 bg-signal" aria-hidden />
-              <div className="absolute inset-y-0 left-[60%] w-px -translate-x-1/2 bg-white/50" aria-hidden />
-            </div>
-            <div className="relative mt-1 h-3 text-xs text-gray-500">
-              <span className="v2-num absolute left-[11%] -translate-x-1/2">-0.49 s</span>
-              <span className="v2-num absolute left-[73%] -translate-x-1/2">+0.13 s</span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
-              The band crosses zero, so the screen says the change is inside the noise instead of
-              promising the gain.
-            </p>
-          </div>
+          </details>
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-gray-500">
